@@ -1,0 +1,21 @@
+{
+  "roots": [
+    {"id":"left", "x":-10, "y":2, "z":0},
+    {"id":"right", "x":10, "y":4, "z":0}
+  ],
+  "targets": [
+    {"x":-15, "y":55, "z":-8},
+    {"x":-4, "y":65, "z":9},
+    {"x":6, "y":58, "z":-6},
+    {"x":18, "y":60, "z":8}
+  ],
+  "options": {
+    "seed":1847,
+    "assignment":"balanced",
+    "maxAngle":40,
+    "branching":{"start":[0.14,0.43],"scatter":0.16,"split":[0.35,0.65]},
+    "curves":{"amount":0.75,"maxOffset":8,"sampleStep":0.65},
+    "thickness":{"tipDiameter":1.8,"rootDiameter":5.8,"pipeExponent":2.5}
+  },
+  "mesh":{"voxel":0.43,"smooth":0.75,"floorY":0}
+}

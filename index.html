@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arbor · Генератор связей</title><link rel="stylesheet" href="./style.css?v=4">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/controls/OrbitControls.js":"./vendor/three/OrbitControls.js"}}</script>
+</head><body>
+<aside class="sidebar">
+<header><div class="eyebrow">ТОЧКИ → ВЕТВИ → ОБЪЁМ</div><h1>Arbor<span>core</span></h1><p>Один генератор. Разные входные формы.</p></header>
+<section class="controls" aria-label="Входные данные">
+<label class="field"><span>Пример входных точек</span><select id="example"></select></label>
+<button id="new-seed" class="primary" type="button">Другой рисунок ветвления ↗</button>
+<p class="intro">Нижние точки — начала деревьев. Верхние — их окончания. Форма поверхности задаётся отдельно от генератора.</p>
+<details><summary>Входные точки и параметры · JSON</summary>
+<p class="intro">Координаты в миллиметрах, Y — вверх. Здесь доступны все параметры ядра; исходные точки можно заменить своими.</p>
+<label class="field"><span>Конфигурация сети</span><textarea id="input-json" spellcheck="false" aria-label="Конфигурация сети JSON"></textarea></label>
+<div class="button-row"><button id="apply-input" type="button">Построить из JSON</button><button id="download-input" type="button">Сохранить JSON</button></div>
+</details>
+<button id="export-stl" class="primary" type="button" disabled>Скачать геометрию · STL</button>
+</section>
+<section class="display-options" aria-label="Отображение">
+<label><input id="show-points" type="checkbox" checked>Точки присоединения</label>
+<label><input id="show-skeleton" type="checkbox">Оси и развилки</label>
+</section>
+<footer><span class="status-dot"></span>Единая объёмная поверхность<p id="profile-info">Проверяем геометрию…</p></footer>
+</aside>
+<main id="viewport" aria-label="Интерактивная 3D-модель ветвящейся сети">
+<div class="viewport-top"><div class="view-label">УНИВЕРСАЛЬНОЕ ЯДРО <span>3D / мм</span></div><button id="reset" type="button">Сбросить пример</button></div>
+<div class="view-tools" aria-label="Ракурс"><button data-view="perspective" class="active" type="button">Перспектива</button><button data-view="front" type="button">Спереди</button><button data-view="top" type="button">Сверху</button></div>
+<div id="loading" class="loading">Строим сеть…</div><div id="error" role="alert" hidden></div>
+<div class="viewport-bottom"><div id="stats" aria-live="polite">Подготовка модели</div><div class="gesture-hint">Перетаскивание — вращение <span>·</span> Колесо — масштаб <span>·</span> ПКМ — сдвиг</div></div>
+<div class="axis-label">Y ↑ <span>направление печати</span></div>
+</main><script type="module" src="./app.js"></script></body></html>

@@ -1,0 +1,5 @@
+// Public entry point; shape examples live separately in examples/.
+export * from './core/network.js';
+export * from './core/sampling.js';
+export {buildImplicitMesh} from './implicit-mesh.js';
+export {writeBinarySTL} from './core/stl.js';

@@ -1,0 +1,53 @@
+{
+  "tools": {
+    "numpy": "2.5.4",
+    "trimesh": "5.2.1",
+    "scipy": "1.18.1",
+    "manifold3d": "3.5.5",
+    "meshlib-core": "3.2.0.3",
+    "pymeshlab": "2025.7.post1"
+  },
+  "file": "arbor-audit-ring-clean.stl",
+  "binary_size_valid": true,
+  "triangles": 2395748,
+  "vertices_exact_weld": 1197356,
+  "finite": true,
+  "zero_area_triangles": 0,
+  "near_zero_area_triangles": 0,
+  "duplicate_triangles": 0,
+  "boundary_edges": 0,
+  "non_manifold_edges": 0,
+  "inconsistent_winding_edges": 0,
+  "connected_components": 1,
+  "signed_volume_mm3": 44779.497657128646,
+  "bounds_mm": [
+    -39.99927520751953,
+    -39.99927520751953,
+    -1.4554606408978543e-09,
+    39.99927520751953,
+    39.99927520751953,
+    69.69999694824219
+  ],
+  "manifold_status": "Error.NoError",
+  "manifold_volume_mm3": 44779.49765712866,
+  "meshlab_selected_faces": 2,
+  "self_intersection_pairs": 0,
+  "topology": {
+    "boundary_edges": 0,
+    "connected_components_number": 1,
+    "edges_number": 3593622,
+    "faces_number": 2395748,
+    "genus": 260,
+    "incident_faces_on_non_two_manifold_edges": 0,
+    "incident_faces_on_non_two_manifold_vertices": 0,
+    "is_mesh_two_manifold": true,
+    "non_two_manifold_edges": 0,
+    "non_two_manifold_vertices": 0,
+    "number_holes": 0,
+    "unreferenced_vertices": 0,
+    "vertices_number": 1197356
+  },
+  "self_intersections_checked": true,
+  "sha256": "b5678bfc07a3f1e5a1f392cca4677da5f72dfa3fc4e4abba2d3c494a9aff42ab",
+  "passed": true
+}

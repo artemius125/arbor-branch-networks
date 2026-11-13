@@ -1,0 +1,10 @@
+.preview.log
+.preview.pid
+node_modules/
+__pycache__/
+.venv/
+*.stl
+*.3mf
+*.ply
+*.png
+!docs/preview.png
