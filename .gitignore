@@ -8,3 +8,8 @@ __pycache__/
 *.ply
 *.png
 !docs/preview.png
+
+local-models/
+.runtime/
+output/
+*.jpg

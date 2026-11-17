@@ -1,0 +1,97 @@
+{
+  "units": "mm",
+  "printAxis": "Y",
+  "name": "curved-shell-demo",
+  "bodies": [
+    {
+      "id": "base",
+      "source": {
+        "kind": "box",
+        "size": [
+          48,
+          3,
+          40
+        ]
+      },
+      "transform": {
+        "translation": [
+          0,
+          1.5,
+          0
+        ]
+      }
+    },
+    {
+      "id": "top",
+      "source": {
+        "kind": "sphere",
+        "radius": 16,
+        "subdivisions": 2
+      },
+      "transform": {
+        "translation": [
+          0,
+          48,
+          0
+        ]
+      }
+    }
+  ],
+  "attachments": {
+    "roots": {
+      "body": "base",
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "minDot": 0.95,
+      "count": 8,
+      "embed": 0.5
+    },
+    "targets": {
+      "body": "top",
+      "direction": [
+        0,
+        -1,
+        0
+      ],
+      "minDot": 0.2,
+      "count": 32,
+      "embed": 0.5
+    }
+  },
+  "options": {
+    "seed": 9766,
+    "assignment": "nearest",
+    "maxAngle": 40,
+    "branching": {
+      "tipsPerRoot": 4,
+      "start": [
+        0.12,
+        0.4
+      ],
+      "scatter": 0.3,
+      "split": [
+        0.2,
+        0.8
+      ]
+    },
+    "curves": {
+      "amount": 0.8,
+      "maxOffset": 5,
+      "sampleStep": 0.6
+    },
+    "thickness": {
+      "tipDiameter": 1.8,
+      "rootDiameter": 4.5,
+      "pipeExponent": 2.5
+    }
+  },
+  "mesh": {
+    "voxel": 0.42,
+    "smooth": 0.75,
+    "floorY": 0,
+    "maxCells": 16000000
+  }
+}

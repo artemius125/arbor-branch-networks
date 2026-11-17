@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arbor · Генератор связей</title><link rel="stylesheet" href="./style.css?v=4">
+<title>Arbor · Генератор связей</title><link rel="stylesheet" href="./style.css?v=5">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/controls/OrbitControls.js":"./vendor/three/OrbitControls.js"}}</script>
 </head><body>
 <aside class="sidebar">
@@ -9,7 +9,14 @@
 <section class="controls" aria-label="Входные данные">
 <label class="field"><span>Пример входных точек</span><select id="example"></select></label>
 <button id="new-seed" class="primary" type="button">Другой рисунок ветвления ↗</button>
+<div class="tree-panel"><h2>Деревья</h2><button id="tree-style" class="primary" type="button">Древовидный рисунок ↗</button><div id="tree-controls"></div><button id="reset-trees" type="button">Вернуть исходные деревья</button><p class="intro">Деревья растут от отдельных корней и могут соединяться с общими верхними точками. «Верхушек на дерево»: 0 — без дополнительных связей. Границы развилок — желаемая доля высоты; допустимый наклон может опустить их ниже. Изменения сохраняются в этом браузере.</p></div>
 <p class="intro">Нижние точки — начала деревьев. Верхние — их окончания. Форма поверхности задаётся отдельно от генератора.</p>
+<details class="print-support"><summary>Опора верхней площадки</summary>
+<label class="print-check"><input id="support-enabled" type="checkbox">Заполнить под площадкой</label>
+<label class="field"><span>Высота перехода · минимум <output id="support-height-value">10 мм</output></span><input id="support-height" aria-label="Высота опорного перехода" type="range" min="1" max="20" step="0.5" value="10"></label>
+<label class="field"><span>Раскрытие от вертикали <output id="support-angle-value">35°</output></span><input id="support-angle" aria-label="Угол опорного перехода" type="range" min="20" max="45" step="1" value="35"></label>
+<p class="intro">Переход заполняет весь низ площадки, сохраняя её отверстие. При редких верхушках высота увеличивается автоматически.</p>
+</details>
 <details><summary>Входные точки и параметры · JSON</summary>
 <p class="intro">Координаты в миллиметрах, Y — вверх. Здесь доступны все параметры ядра; исходные точки можно заменить своими.</p>
 <label class="field"><span>Конфигурация сети</span><textarea id="input-json" spellcheck="false" aria-label="Конфигурация сети JSON"></textarea></label>

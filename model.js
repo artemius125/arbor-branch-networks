@@ -3,3 +3,8 @@ export * from './core/network.js';
 export * from './core/sampling.js';
 export {buildImplicitMesh} from './implicit-mesh.js';
 export {writeBinarySTL} from './core/stl.js';
+
+export {generateNetwork} from './core/network-shared-tips.js';
+
+export {preparePrintableModel} from './core/printable-model.js';
+export {contactPlane,deriveContactClips} from './core/contact-planes.js';

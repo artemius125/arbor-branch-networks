@@ -1,27 +1,39 @@
+import {footprintDistance,supportRadius} from './core/printable-model.js';
 // Continuous union of tapered branch volumes, meshed on a shared lattice.
 // Marching tetrahedra welds each crossing of a lattice edge to one vertex.
-export function buildImplicitMesh({segments,solids=[],floorY=null,voxel=.43,smooth=.75,maxCells=12000000}) {
+export function buildImplicitMesh({segments,contactClips=[],contactBounds=[],solids=[],interfaces=[],floorY=null,voxel=.43,smooth=.75,maxCells=12000000}) {
   if(!segments||segments.length===0||segments.length%8||!segments.every(Number.isFinite))throw new Error('Expected finite tapered segments');
   for(let i=0;i<segments.length;i+=8)if(segments[i+3]<=0||segments[i+7]<=0||Math.hypot(segments[i]-segments[i+4],segments[i+1]-segments[i+5],segments[i+2]-segments[i+6])<1e-9)throw new Error('Invalid segment radius/length');
   if(!Number.isFinite(voxel)||voxel<.05||voxel>5||!Number.isFinite(smooth)||smooth<0||smooth>1)throw new Error('Invalid voxel/smooth');
   if(floorY!==null&&!Number.isFinite(floorY))throw new Error('Invalid floorY');
   for(const o of solids)if(!['x','y','z','h','sx','sz'].every(k=>Number.isFinite(o[k]))||o.h<=0||o.sx<=0||o.sz<=0||!['box','circle','ring'].includes(o.kind))throw new Error('Invalid solid');
+  for(const s of interfaces)if(!s.surface||!Array.isArray(s.contacts)||!s.contacts.length||s.contacts.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.z))||![s.startY,s.endY,s.radius,s.slope,s.ease].every(Number.isFinite)||s.startY>=s.endY||s.radius<=0||s.slope<=0||s.ease<=0)throw new Error('Invalid support interface');
   let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,minZ=Infinity,maxZ=-Infinity;
   for(let i=0;i<segments.length;i+=4){const r=segments[i+3]+1.5;minX=Math.min(minX,segments[i]-r);maxX=Math.max(maxX,segments[i]+r);minY=Math.min(minY,segments[i+1]-r);maxY=Math.max(maxY,segments[i+1]+r);minZ=Math.min(minZ,segments[i+2]-r);maxZ=Math.max(maxZ,segments[i+2]+r);}
   for(const o of solids){minX=Math.min(minX,o.x-o.sx/2-2);maxX=Math.max(maxX,o.x+o.sx/2+2);minZ=Math.min(minZ,o.z-o.sz/2-2);maxZ=Math.max(maxZ,o.z+o.sz/2+2);minY=Math.min(minY,o.y-o.h/2-2);maxY=Math.max(maxY,o.y+o.h/2+2);}
+  for(const s of interfaces){const o=s.surface;minX=Math.min(minX,o.x-o.sx/2-2);maxX=Math.max(maxX,o.x+o.sx/2+2);minZ=Math.min(minZ,o.z-o.sz/2-2);maxZ=Math.max(maxZ,o.z+o.sz/2+2);minY=Math.min(minY,s.startY-1);maxY=Math.max(maxY,s.endY+1);}
   if(floorY!==null)minY=Math.min(floorY-1,minY);
   const nx=Math.ceil((maxX-minX)/voxel)+3,ny=Math.ceil((maxY-minY)/voxel)+3,nz=Math.ceil((maxZ-minZ)/voxel)+3;
   minX-=voxel;minY-=voxel;minZ-=voxel;
   const stride=nx*ny,total=stride*nz;if(total>maxCells)throw new Error('Mesh grid too large. Increase voxel size or reduce the input bounds.');
   const field=new Float32Array(total);field.fill(3);
+  const clipsBySegment=new Map();
+  for(const clip of contactClips){
+    if(!Number.isInteger(clip.start)||!Number.isInteger(clip.end)||clip.start<0||clip.end>segments.length/8||clip.end<=clip.start||!Array.isArray(clip.planes))throw new Error('Invalid contact clip range');
+    for(const p of clip.planes)if(p.point?.length!==3||p.normal?.length!==3||!p.point.every(Number.isFinite)||!p.normal.every(Number.isFinite)||Math.abs(Math.hypot(...p.normal)-1)>1e-6)throw new Error('Invalid contact clip plane');
+    for(let i=clip.start;i<clip.end;i++)clipsBySegment.set(i,[...(clipsBySegment.get(i)??[]),...clip.planes]);
+  }
   for(let s=0;s<segments.length;s+=8){
+    const planes=clipsBySegment.get(s/8)??[];
     const ax=segments[s],ay=segments[s+1],az=segments[s+2],ar=segments[s+3],bx=segments[s+4],by=segments[s+5],bz=segments[s+6],br=segments[s+7];
     const dx=bx-ax,dy=by-ay,dz=bz-az,length2=dx*dx+dy*dy+dz*dz,maxR=Math.max(ar,br)+voxel*2.2;
     const x0=Math.max(0,Math.floor((Math.min(ax,bx)-maxR-minX)/voxel)),x1=Math.min(nx-1,Math.ceil((Math.max(ax,bx)+maxR-minX)/voxel));
     const y0=Math.max(0,Math.floor((Math.min(ay,by)-maxR-minY)/voxel)),y1=Math.min(ny-1,Math.ceil((Math.max(ay,by)+maxR-minY)/voxel));
     const z0=Math.max(0,Math.floor((Math.min(az,bz)-maxR-minZ)/voxel)),z1=Math.min(nz-1,Math.ceil((Math.max(az,bz)+maxR-minZ)/voxel));
     for(let iz=z0;iz<=z1;iz++){const z=minZ+iz*voxel-az;for(let iy=y0;iy<=y1;iy++){const y=minY+iy*voxel-ay;let index=iz*stride+iy*nx+x0;
-      for(let ix=x0;ix<=x1;ix++,index++){const x=minX+ix*voxel-ax,t=Math.max(0,Math.min(1,(x*dx+y*dy+z*dz)/length2));const distance=Math.hypot(x-t*dx,y-t*dy,z-t*dz)-(ar+(br-ar)*t);if(distance<field[index])field[index]=distance;}
+      for(let ix=x0;ix<=x1;ix++,index++){const x=minX+ix*voxel-ax,t=Math.max(0,Math.min(1,(x*dx+y*dy+z*dz)/length2));let distance=Math.hypot(x-t*dx,y-t*dy,z-t*dz)-(ar+(br-ar)*t);
+        for(const p of planes)distance=Math.max(distance,-((x+ax-p.point[0])*p.normal[0]+(y+ay-p.point[1])*p.normal[1]+(z+az-p.point[2])*p.normal[2]));
+        if(distance<field[index])field[index]=distance;}
     }}
   }
   for(const o of solids){
@@ -33,6 +45,18 @@ export function buildImplicitMesh({segments,solids=[],floorY=null,voxel=.43,smoo
       for(let iy=y0;iy<=y1;iy++){const d=Math.max(side,Math.abs(minY+iy*voxel-o.y)-o.h/2),i=iz*stride+iy*nx+ix;field[i]=Math.min(field[i],d);}
     }
   }
+  for(const spec of interfaces){
+    const o=spec.surface;
+    const x0=Math.max(0,Math.floor((o.x-o.sx/2-voxel*3-minX)/voxel)),x1=Math.min(nx-1,Math.ceil((o.x+o.sx/2+voxel*3-minX)/voxel));
+    const z0=Math.max(0,Math.floor((o.z-o.sz/2-voxel*3-minZ)/voxel)),z1=Math.min(nz-1,Math.ceil((o.z+o.sz/2+voxel*3-minZ)/voxel));
+    const y0=Math.max(0,Math.floor((spec.startY-voxel*3-minY)/voxel)),y1=Math.min(ny-1,Math.ceil((spec.endY+voxel*3-minY)/voxel));
+    const scale=1/Math.sqrt(1+spec.slope*spec.slope);
+    for(let iz=z0;iz<=z1;iz++)for(let ix=x0;ix<=x1;ix++){
+      const x=minX+ix*voxel,z=minZ+iz*voxel,side=footprintDistance(o,x,z);if(side>voxel*3)continue;
+      let nearest=Infinity;for(const p of spec.contacts)nearest=Math.min(nearest,Math.hypot(x-p.x,z-p.z));
+      for(let iy=y0;iy<=y1;iy++){const y=minY+iy*voxel,d=Math.max((nearest-supportRadius(spec,y))*scale,spec.startY-y,y-spec.endY,side),i=iz*stride+iy*nx+ix;field[i]=Math.min(field[i],d);}
+    }
+  }
   // A short separable diffusion rounds intersections without adding overlapping balls.
   if(smooth>0){let source=field,temp=new Float32Array(total);const weight=.055+.065*smooth;
     for(const offset of [1,nx,stride]){temp.set(source);for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++){let i=z*stride+y*nx+1;for(let x=1;x<nx-1;x++,i++)if(Math.abs(source[i])<voxel*2.5)temp[i]=source[i]*(1-2*weight)+weight*(source[i-offset]+source[i+offset]);}
@@ -41,6 +65,12 @@ export function buildImplicitMesh({segments,solids=[],floorY=null,voxel=.43,smoo
     if(source!==field)field.set(source);
   }
   // Flat lower cut keeps the roots/plate on the print bed.
+  // Reapply shared endpoint planes after diffusion for a branch-only mesh.
+  // External solids intentionally extend behind their own contact planes.
+  if(!solids.length&&!interfaces.length)for(const p of contactBounds){
+    if(p.point?.length!==3||p.normal?.length!==3||!p.point.every(Number.isFinite)||!p.normal.every(Number.isFinite)||Math.abs(Math.hypot(...p.normal)-1)>1e-6)throw new Error('Invalid contact boundary');
+    for(let iz=0;iz<nz;iz++)for(let iy=0;iy<ny;iy++){let i=iz*stride+iy*nx;for(let ix=0;ix<nx;ix++,i++)field[i]=Math.max(field[i],-((minX+ix*voxel-p.point[0])*p.normal[0]+(minY+iy*voxel-p.point[1])*p.normal[1]+(minZ+iz*voxel-p.point[2])*p.normal[2]));}
+  }
   if(floorY!==null)for(let iz=0;iz<nz;iz++)for(let iy=0;iy<ny;iy++){const floor=floorY-(minY+iy*voxel);if(floor<-3)continue;let i=iz*stride+iy*nx;for(let ix=0;ix<nx;ix++,i++)field[i]=Math.max(field[i],floor);}
   // Remove enclosed air pockets from overlapping branches. The open lattice
   // remains connected to the exterior and is therefore preserved.

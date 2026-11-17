@@ -1,5 +1,8 @@
 import test from 'node:test';
+import {preparePrintableModel} from '../core/printable-model.js';
+import {sampleAnnulus} from '../core/sampling.js';
 import assert from 'node:assert/strict';
+import {generateNetwork as groupedNetwork} from '../core/network-groups.js';
 import {generateNetwork} from '../core/network.js';
 import {makeScene} from '../examples/scenes.js';
 import { buildImplicitMesh } from '../implicit-mesh.js';
@@ -28,4 +31,15 @@ test('three feet, branches and upper plate form one closed connected solid',()=>
  const input=makeScene('patches');input.targets=input.targets.slice(0,50);
  const network=generateNetwork(input);
  assertClosedConnected(buildImplicitMesh({segments:network.segments,solids:input.solids,floorY:0,voxel:.43,smooth:.75}));
+});
+
+test('independent trees sharing their upper contacts form one closed oriented mesh',()=>{
+ const net=groupedNetwork({roots:[{id:'a',x:-4,y:1,z:0},{id:'b',x:4,y:1,z:0}],targets:Array.from({length:8},(_,i)=>({x:-6+i*12/7,y:28+(i%2)*2,z:i%2?3:-3})),options:{maxAngle:45,branching:{tipsPerRoot:8}}});
+ assert.deepEqual(net.diagnostics.issues,[]);assert.equal(net.diagnostics.joinCount,0);assert.equal(net.diagnostics.sharedTips,8);
+ assertClosedConnected(buildImplicitMesh({segments:net.segments,voxel:.45,smooth:.75,floorY:0}));
+});
+
+test('a complete support interface and upper ring are one closed oriented solid',()=>{
+ const input={roots:[{x:-8,y:1,z:0},{x:8,y:1,z:0},{x:0,y:1,z:-8},{x:0,y:1,z:8}],targets:sampleAnnulus({center:{x:0,y:30.4,z:0},radius:10,innerRadius:7,count:16,seed:3}),solids:[{kind:'ring',x:0,y:31.5,z:0,h:3,sx:24,sz:24,innerRadius:6}],options:{maxAngle:45},supportInterfaces:[{solidIndex:0,height:10,angle:35}]};
+ const prepared=preparePrintableModel(input);assertClosedConnected(buildImplicitMesh({segments:prepared.network.segments,interfaces:prepared.interfaces,solids:input.solids,voxel:.45,smooth:.75,floorY:0}));
 });
