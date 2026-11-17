@@ -66,7 +66,7 @@ def read_body(spec, directory):
     mesh.apply_transform(matrix)
     return mesh
 
-def sample_attachment(spec, bodies, seed, prefix):
+def sample_attachment(spec, bodies, seed, prefix, edge_clearance=0.):
     """Area-weighted candidates, then deterministic farthest-point selection."""
     if 'points' in spec:
         return [dict(p, id=f'{prefix}-{i}') for i,p in enumerate(spec['points'])], {'explicit': True}
@@ -92,12 +92,28 @@ def sample_attachment(spec, bodies, seed, prefix):
     u = np.sqrt(random.random(len(chosen))); v = random.random(len(chosen))
     points = (1-u[:,None])*triangle[:,0] + (u*(1-v))[:,None]*triangle[:,1] + (u*v)[:,None]*triangle[:,2]
     normals = body.face_normals[chosen]
+    # Internal triangulation diagonals are not patch edges. Erode the actual
+    # selected surface boundary by the whole joint footprint, not just a point.
+    faces=body.faces[indices]
+    edges=np.sort(np.concatenate([faces[:,[0,1]],faces[:,[1,2]],faces[:,[2,0]]]),axis=1)
+    unique,counts=np.unique(edges,axis=0,return_counts=True)
+    boundary=body.vertices[unique[counts==1]]
+    requested_clearance=float(spec.get('edgeClearance',edge_clearance))
+    if not math.isfinite(requested_clearance) or requested_clearance<0: raise ValueError('edgeClearance must be finite and nonnegative')
+    clearance=max(requested_clearance,edge_clearance)
+    edge_distances=np.full(len(points),np.inf)
+    for a,b in boundary:
+        line=b-a;denominator=float(line@line)
+        t=np.clip((points-a)@line/denominator,0,1) if denominator>0 else np.zeros(len(points))
+        edge_distances=np.minimum(edge_distances,np.linalg.norm(points-a-t[:,None]*line,axis=1))
+    keep=edge_distances>=clearance
+    points,normals,edge_distances=points[keep],normals[keep],edge_distances[keep]
     if 'bounds' in spec:
         bounds = np.asarray(spec['bounds'],dtype=float)
         if bounds.shape != (2,3) or not np.isfinite(bounds).all() or np.any(bounds[1] < bounds[0]):
             raise ValueError('Attachment bounds must be [[xmin,ymin,zmin],[xmax,ymax,zmax]]')
         keep = np.all((points >= bounds[0]) & (points <= bounds[1]),axis=1)
-        points, normals = points[keep], normals[keep]
+        points, normals,edge_distances = points[keep], normals[keep],edge_distances[keep]
     if len(points) < count: raise ValueError(f'Not enough surface candidates inside selected bounds for {prefix}')
     selected=[]; distance=np.full(len(points),np.inf); cursor=int(random.integers(len(points)))
     for _ in range(count):
@@ -113,10 +129,29 @@ def sample_attachment(spec, bodies, seed, prefix):
         contact=dict(zip(('x','y','z'),p.tolist()),id=f'{prefix}-{i}')
         contact['contactPlane']={'point':dict(zip(('x','y','z'),points[selected[i]].tolist())),
                                  'normal':dict(zip(('x','y','z'),normals[selected[i]].tolist()))}
+        if len(boundary): contact['surfaceClearanceMm']=float(edge_distances[selected[i]])
         contacts.append(contact)
     return contacts, {'body':spec['body'],'count':count,'selectedFaces':len(indices),
                       'embedMm':embed,'selectedAreaMm2':float(areas.sum()),
-                      'candidateCoverRadiusMm':float(np.sqrt(np.maximum(distance,0)).max())}
+                      'candidateCoverRadiusMm':float(np.sqrt(np.maximum(distance,0)).max()),
+                      'edgeClearanceMm':clearance,'minimumEdgeClearanceMm':float(edge_distances[selected].min()) if len(boundary) else None}
+
+def distance_grid(mesh,output,name,voxel,blend):
+    """Native accelerated signed-distance volume, sampled at voxel centres."""
+    from meshlib import mrmeshpy as mr, mrmeshnumpy as mn
+    padding=blend+voxel*4+1
+    origin=mesh.bounds[0]-padding
+    dimensions=np.ceil((mesh.bounds[1]-mesh.bounds[0]+2*padding)/voxel).astype(int)+1
+    if int(np.prod(dimensions))>30000000: raise ValueError('Body distance grid too large; increase voxel size')
+    native=mn.meshFromFacesVerts(np.asarray(mesh.faces,dtype=np.int32),np.asarray(mesh.vertices,dtype=np.float32))
+    params=mr.MeshToDistanceVolumeParams();params.vol.origin=mr.Vector3f(*origin)
+    params.vol.voxelSize=mr.Vector3f(voxel,voxel,voxel);params.vol.dimensions=mr.Vector3i(*map(int,dimensions))
+    params.dist.signMode=mr.SignDetectionMode.OddCrossings
+    volume=mr.meshToDistanceVolume(mr.MeshPart(native),params)
+    values=mn.getNumpy3Darray(volume)
+    if not np.isfinite(values).all(): raise ValueError('Non-finite body signed distances')
+    filename=f'{name}.sdf.bin';np.asarray(values.transpose(2,1,0),dtype='<f4').tofile(output/filename)
+    return {'origin':(origin+voxel*.5).tolist(),'dimensions':dimensions.tolist(),'voxel':voxel,'blend':blend,'path':filename}
 
 def as_manifold(mesh):
     result=md.Manifold(md.Mesh(np.asarray(mesh.vertices,dtype=np.float32),np.asarray(mesh.faces,dtype=np.uint32)))
@@ -156,6 +191,17 @@ def build_design(path, output, audit=False):
         if spec['id'] in bodies: raise ValueError('Body IDs must be unique')
         bodies[spec['id']]=read_body(spec,path.parent)
     seed=int(design.get('options',{}).get('seed',1847))
+    organic=any(s.get('operation','union')=='union' for s in specs)
+    junction=design.get('junctions',{})
+    blend=float(junction.get('blend',2.4))
+    margin=float(junction.get('edgeMargin',.6))
+    if not math.isfinite(blend) or not 0<=blend<=10 or not math.isfinite(margin) or margin<0: raise ValueError('Invalid junction blend/edgeMargin')
+    thickness=design.get('options',{}).get('thickness',{})
+    tip_radius=thickness.get('tipDiameter',1.8)/2
+    target_selections=design['attachments']['targets']
+    if isinstance(target_selections,dict): target_selections=[target_selections]
+    target_count=sum(len(p['points']) if 'points' in p else p['count'] for p in target_selections)
+    root_radius=max(thickness.get('rootDiameter',5.8)/2,tip_radius*target_count**(1/thickness.get('pipeExponent',2.5)))
     contacts={}; sampling={}
     for role in ('roots','targets'):
         selections=design['attachments'][role]
@@ -164,51 +210,52 @@ def build_design(path, output, audit=False):
         for i,selection in enumerate(selections):
             if selection.get('body') in {s['id'] for s in specs if s.get('operation')=='subtract'}:
                 raise ValueError('Attachments cannot use a subtractive body')
-            points,report=sample_attachment(selection,bodies,seed+i+(0 if role=='roots' else 1009),f'{role}-{i}')
+            points,report=sample_attachment(selection,bodies,seed+i+(0 if role=='roots' else 1009),f'{role}-{i}',(root_radius if role=='roots' else tip_radius)+blend+margin if organic else 0)
             contacts[role].extend(points);sampling[role].append(report)
-    network_input={**contacts,'options':design.get('options',{}),'mesh':design.get('mesh',{'voxel':.45,'smooth':.75,'floorY':0,'maxCells':16000000})}
+    network_input={**contacts,'organicPaths':True,'options':design.get('options',{}),'mesh':design.get('mesh',{'voxel':.45,'smooth':.75,'floorY':0,'maxCells':16000000})}
     output.mkdir(parents=True,exist_ok=True)
     (output/'design.json').write_text(json.dumps(design,indent=2)+'\n')
     (output/'network-input.json').write_text(json.dumps(network_input,indent=2)+'\n')
-    subprocess.run([find_node(),str(ROOT/'scripts/generate.mjs'),str(output/'network-input.json'),str(output/'branches.stl'),'--defer-shared-cuts','--report',str(output/'network-report.json')],check=True)
-    branches=load_exact(output/'branches.stl')
+    if organic:
+        network_input['organicPaths']=True
+        network_input['fieldSolids']=[distance_grid(bodies[spec['id']],output,f'body-{i}',network_input['mesh'].get('voxel',.45),blend) for i,spec in enumerate(specs) if spec.get('operation','union')=='union']
+        (output/'network-input.json').write_text(json.dumps(network_input,indent=2)+'\n')
+    surface_file=output/('surface.stl' if organic else 'branches.stl')
+    subprocess.run([find_node(),str(ROOT/'scripts/generate.mjs'),str(output/'network-input.json'),str(surface_file),'--defer-shared-cuts','--report',str(output/'network-report.json')],check=True)
+    branches=load_exact(surface_file)
     branches.apply_transform(np.linalg.inv(TO_PRINT))
     if not branches.is_volume: raise ValueError('Generated branch STL is not a closed oriented volume')
     branch_solid=as_manifold(branches)
-    contact_bounds=shared_contact_planes(contacts)
-    # Give non-coplanar contacts an exact flat landing disk. This bridges the
-    # sub-voxel retraction caused by diffusion at individually clipped tips.
-    # The disk extends into the existing branch, not beyond the contact plane.
-    nodes=json.loads((output/'network-report.json').read_text())['graph']['nodes']
-    radii={('roots' if n['kind']=='root' else 'targets',n.get('rootId') if n['kind']=='root' else n.get('targetId')):n['radius'] for n in nodes if n['kind'] in ('root','tip')}
-    landings=[];contact_cutters=[];local_contact_checks=[]
-    for role in ('roots','targets'):
-        for contact in contacts[role]:
-            plane=contact.get('contactPlane',{'point':contact,'normal':{'x':0,'y':1 if role=='roots' else -1,'z':0}})
-            point=np.array([plane['point'][k] for k in ('x','y','z')],dtype=float)
-            normal=np.array([plane['normal'][k] for k in ('x','y','z')],dtype=float);normal/=np.linalg.norm(normal)
-            if any(np.allclose(normal,n,atol=1e-8,rtol=0) and abs(normal@point-d)<1e-7 for n,d in contact_bounds): continue
-            length=max(.6,network_input['mesh'].get('voxel',.45)*2)
-            landing=trimesh.creation.cylinder(radius=radii[(role,contact['id'])]*.8,height=length+1e-5,sections=24)
-            rotation=trimesh.geometry.align_vectors([0,0,1],normal)
-            rotation[:3,3]=point+normal*(length-1e-5)/2
-            landing.apply_transform(rotation);landings.append(as_manifold(landing))
-            radius=radii[(role,contact['id'])]
-            depth=max(radius*3,length*2)
-            cutter=trimesh.creation.cylinder(radius=radius+network_input['mesh'].get('voxel',.45)*2,height=depth,sections=32)
-            cut_rotation=trimesh.geometry.align_vectors([0,0,1],-normal)
-            cut_rotation[:3,3]=point-normal*(depth/2+1e-5)
-            cutter.apply_transform(cut_rotation);contact_cutters.append(as_manifold(cutter))
-            local_contact_checks.append((point,normal,radius,depth))
-    if landings: branch_solid=md.Manifold.batch_boolean([branch_solid,*landings],md.OpType.Add)
-    if contact_cutters: branch_solid=branch_solid-md.Manifold.batch_boolean(contact_cutters,md.OpType.Add)
-    for normal,offset in contact_bounds: branch_solid=branch_solid.trim_by_plane(normal,offset-1e-5)
-    # Local clipping can leave isolated sub-voxel chips at a capsule junction.
-    # Filter only generated branch debris; user-supplied bodies are never altered.
+    contact_bounds=[] if organic else shared_contact_planes(contacts)
+    landings=[];contact_cutters=[];local_contact_checks=[];debris=[]
     fragment_limit=network_input['mesh'].get('voxel',.45)**3*.25
-    parts=branch_solid.decompose()
-    debris=[p for p in parts if 0<p.volume()<fragment_limit]
-    if debris: branch_solid=md.Manifold.compose([p for p in parts if not 0<p.volume()<fragment_limit])
+    if not organic:
+        # Branch-only designs end on their explicit contact planes. No separate
+        # cylindrical pads are added, including when no substrate is present.
+        nodes=json.loads((output/'network-report.json').read_text())['graph']['nodes']
+        radii={('roots' if n['kind']=='root' else 'targets',n.get('rootId') if n['kind']=='root' else n.get('targetId')):n['radius'] for n in nodes if n['kind'] in ('root','tip')}
+        for role in ('roots','targets'):
+            for contact in contacts[role]:
+                plane=contact.get('contactPlane',{'point':contact,'normal':{'x':0,'y':1 if role=='roots' else -1,'z':0}})
+                point=np.array([plane['point'][k] for k in ('x','y','z')],dtype=float)
+                normal=np.array([plane['normal'][k] for k in ('x','y','z')],dtype=float);normal/=np.linalg.norm(normal)
+                if any(np.allclose(normal,n,atol=1e-8,rtol=0) and abs(normal@point-d)<1e-7 for n,d in contact_bounds): continue
+                length=max(.6,network_input['mesh'].get('voxel',.45)*2)
+                radius=radii[(role,contact['id'])]
+                depth=max(radius*3,length*2)
+                cutter=trimesh.creation.cylinder(radius=radius+network_input['mesh'].get('voxel',.45)*2,height=depth,sections=32)
+                cut_rotation=trimesh.geometry.align_vectors([0,0,1],-normal)
+                cut_rotation[:3,3]=point-normal*(depth/2+1e-5)
+                cutter.apply_transform(cut_rotation);contact_cutters.append(as_manifold(cutter))
+                local_contact_checks.append((point,normal,radius,depth))
+        if contact_cutters: branch_solid=branch_solid-md.Manifold.batch_boolean(contact_cutters,md.OpType.Add)
+        for normal,offset in contact_bounds: branch_solid=branch_solid.trim_by_plane(normal,offset-1e-5)
+        # Local clipping can leave isolated sub-voxel chips at a capsule junction.
+        # Filter only generated branch debris; user-supplied bodies are never altered.
+        fragment_limit=network_input['mesh'].get('voxel',.45)**3*.25
+        parts=branch_solid.decompose()
+        debris=[p for p in parts if 0<p.volume()<fragment_limit]
+        if debris: branch_solid=md.Manifold.compose([p for p in parts if not 0<p.volume()<fragment_limit])
     clipped=branch_solid.to_mesh()
     clipped_mesh=trimesh.Trimesh(np.asarray(clipped.vert_properties)[:,:3],np.asarray(clipped.tri_verts),process=False)
     clipping_violation=max([max(0,float(np.max(offset-np.asarray(clipped_mesh.vertices)@normal))) for normal,offset in contact_bounds],default=0)
@@ -219,13 +266,14 @@ def build_design(path, output, audit=False):
         radial2=np.einsum('ij,ij->i',delta,delta)-axial*axial
         near=(radial2<radius*radius)&(axial>-depth*.5)&(axial<radius)
         local_violation=max(local_violation,float(np.max(-axial[near],initial=0)))
-    clipped_mesh.apply_transform(TO_PRINT);clipped_mesh.export(output/'branches.stl')
+    clipped_mesh.apply_transform(TO_PRINT);clipped_mesh.export(surface_file)
     positive=[branch_solid]
     negative=[]
     for spec in specs:
         op=spec.get('operation','union')
         if op not in ('union','subtract'): raise ValueError('Body operation must be union or subtract')
-        (negative if op=='subtract' else positive).append(as_manifold(bodies[spec['id']]))
+        if op=='subtract': negative.append(as_manifold(bodies[spec['id']]))
+        elif not organic: positive.append(as_manifold(bodies[spec['id']]))
     solid=md.Manifold.batch_boolean(positive,md.OpType.Add)
     if negative: solid=solid-md.Manifold.batch_boolean(negative,md.OpType.Add)
     if solid.status() != md.Error.NoError or solid.is_empty(): raise ValueError(f'Body assembly failed: {solid.status()}')
@@ -252,6 +300,17 @@ def build_design(path, output, audit=False):
             'sha256':hashlib.sha256((output/'model.stl').read_bytes()).hexdigest(),
             'printability':'NOT_CERTIFIED: axis constraints do not prove layer support, collision avoidance or strength',
             'layerSupportChecked':False,'selfIntersectionsChecked':False}
+    report['junctionMode']='implicit-smooth-union' if organic else 'plane-cuts'
+    report['contactPlaneChecksApplicable']=not organic
+    report['junctionBlendMm']=blend if organic else 0
+    report['rootRadiusBoundMm']=root_radius
+    graph_nodes=json.loads((output/'network-report.json').read_text())['graph']['nodes']
+    node_radii={('roots' if n['kind']=='root' else 'targets',n.get('rootId') if n['kind']=='root' else n.get('targetId')):n['radius'] for n in graph_nodes if n['kind'] in ('root','tip')}
+    footprint={}
+    for role in ('roots','targets'):
+        margins=[p['surfaceClearanceMm']-node_radii[(role,p['id'])]-blend for p in contacts[role] if 'surfaceClearanceMm' in p]
+        footprint[role]={'verifiedContacts':len(margins),'totalContacts':len(contacts[role]),'minimumMarginMm':min(margins) if margins else None}
+    report['contactFootprints']=footprint
     report['exportSimplificationToleranceMm']=1e-4
     report['sharedContactPlanes']=len(contact_bounds)
     report['individualContactLandings']=len(landings)
@@ -260,7 +319,8 @@ def build_design(path, output, audit=False):
     report['maxSharedPlaneViolationMm']=clipping_violation
     report['contactPlaneToleranceMm']=2e-5
     report['removedBranchFragments']={'count':len(debris),'volumeMm3':sum(p.volume() for p in debris),'thresholdMm3':fragment_limit}
-    report['passed']=bool(report['watertight'] and report['windingConsistent'] and solid_components==1 and not np.any(component_volumes==0) and actual.volume>0 and max(clipping_violation,local_violation)<=report['contactPlaneToleranceMm'])
+    footprint_passed=not organic or all(s['minimumMarginMm'] is None or s['minimumMarginMm']>=0 for s in footprint.values())
+    report['passed']=bool(report['watertight'] and report['windingConsistent'] and solid_components==1 and not np.any(component_volumes==0) and actual.volume>0 and max(clipping_violation,local_violation)<=report['contactPlaneToleranceMm'] and footprint_passed)
     (output/'build-report.json').write_text(json.dumps(report,indent=2)+'\n')
     if not report['passed']: raise ValueError('Exported assembly failed geometry/contact checks; inspect build-report.json')
     if audit:

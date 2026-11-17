@@ -12,7 +12,7 @@ loader=importlib.util.spec_from_file_location('build_design',ROOT/'scripts/build
 workflow=importlib.util.module_from_spec(loader);loader.loader.exec_module(workflow)
 
 class SurfaceTests(unittest.TestCase):
-    def test_non_coplanar_contacts_are_cut_by_each_face_plane(self):
+    def test_non_coplanar_contacts_blend_into_the_actual_body_without_landing_cylinders(self):
         design={'units':'mm','printAxis':'Y','bodies':[
             {'id':'base','source':{'kind':'box','size':[16,3,16]},'transform':{'translation':[0,1.5,0]}},
             {'id':'top','source':{'kind':'box','size':[12,12,12]},'transform':{'rotationDeg':[0,0,35],'translation':[0,24,0]}}],
@@ -21,8 +21,47 @@ class SurfaceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source=Path(directory)/'input.json';source.write_text(json.dumps(design))
             report=workflow.build_design(source,Path(directory)/'output')
-            self.assertTrue(report['passed']);self.assertEqual(report['localContactCuts'],8)
-            self.assertLessEqual(report['maxLocalPlaneViolationMm'],report['contactPlaneToleranceMm'])
+            self.assertTrue(report['passed']);self.assertEqual(report['junctionMode'],'implicit-smooth-union')
+            self.assertEqual(report['individualContactLandings'],0)
+            self.assertEqual(report['localContactCuts'],0)
+            self.assertEqual(report['contactFootprints']['targets']['verifiedContacts'],8)
+            self.assertGreaterEqual(report['contactFootprints']['targets']['minimumMarginMm'],.6)
+
+    def test_root_patch_erosion_reserves_the_entire_footprint_and_ignores_the_face_diagonal(self):
+        mesh=workflow.read_body({'id':'base','source':{'kind':'box','size':[30,3,24]}},ROOT)
+        points,report=workflow.sample_attachment({'body':'base','count':12,'direction':[0,1,0],'minDot':.99,'edgeClearance':0},{'base':mesh},5,'roots',5)
+        self.assertGreaterEqual(report['minimumEdgeClearanceMm'],5)
+        for p in points:
+            self.assertLessEqual(abs(p['x']),15-5+1e-9)
+            self.assertLessEqual(abs(p['z']),12-5+1e-9)
+        self.assertTrue(any(p['x']<0 for p in points) and any(p['x']>0 for p in points))
+
+    def test_distance_grid_preserves_xyz_axes_and_surface_distance(self):
+        mesh=trimesh.creation.box(extents=[8,4,6]);mesh.apply_translation([3,15,-2])
+        with tempfile.TemporaryDirectory() as directory:
+            spec=workflow.distance_grid(mesh,Path(directory),'box',.5,1.2)
+            nx,ny,nz=spec['dimensions'];values=np.fromfile(Path(directory)/spec['path'],dtype='<f4').reshape(nz,ny,nx)
+            def sample(point):
+                x,y,z=np.rint((np.asarray(point)-spec['origin'])/.5).astype(int)
+                return values[z,y,x]
+            self.assertLess(sample([3,15,-2]),-1.5)
+            self.assertAlmostEqual(float(sample([8,15,-2])),1,delta=.3)
+            self.assertAlmostEqual(float(sample([3,18,-2])),1,delta=.3)
+
+    def test_organic_union_preserves_a_closed_cavity_in_the_supplied_body(self):
+        outer=trimesh.creation.box(extents=[12,12,12]);inner=trimesh.creation.box(extents=[6,6,6])
+        native=workflow.as_manifold(outer)-workflow.as_manifold(inner)
+        data=native.to_mesh()
+        design={'units':'mm','printAxis':'Y','bodies':[
+            {'id':'base','source':{'kind':'box','size':[20,3,20]},'transform':{'translation':[0,1.5,0]}},
+            {'id':'hollow','source':{'kind':'mesh','vertices':np.asarray(data.vert_properties)[:,:3].tolist(),'faces':np.asarray(data.tri_verts).tolist()},'transform':{'translation':[0,24,0]}}],
+            'attachments':{'roots':{'points':[{'x':0,'y':2.5,'z':0,'contactPlane':{'point':{'x':0,'y':3,'z':0},'normal':{'x':0,'y':1,'z':0}}}]},'targets':{'points':[{'x':0,'y':18.5,'z':0,'contactPlane':{'point':{'x':0,'y':18,'z':0},'normal':{'x':0,'y':-1,'z':0}}}]}},
+            'mesh':{'voxel':.65,'smooth':.75,'maxCells':2000000}}
+        with tempfile.TemporaryDirectory() as directory:
+            source=Path(directory)/'input.json';source.write_text(json.dumps(design))
+            report=workflow.build_design(source,Path(directory)/'output')
+            self.assertTrue(report['passed']);self.assertEqual(report['solidComponents'],1)
+            self.assertGreaterEqual(report['enclosedCavities'],1)
 
     def test_flat_contacts_without_either_substrate(self):
         design={'units':'mm','printAxis':'Y','bodies':[],

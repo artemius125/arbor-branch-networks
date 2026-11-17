@@ -1,7 +1,7 @@
 {
   "validatedDate": "2026-11-17",
-  "javascriptTestsPassed": 22,
-  "pythonTestsPassed": 7,
+  "javascriptTestsPassed": 25,
+  "pythonTestsPassed": 10,
   "scenarios": [
     {
       "design": "examples/agent/cube-on-edge.json",
@@ -16,35 +16,35 @@
         },
         "file": "model.stl",
         "binary_size_valid": true,
-        "triangles": 636244,
-        "vertices_exact_weld": 317830,
+        "triangles": 505502,
+        "vertices_exact_weld": 252587,
         "finite": true,
         "zero_area_triangles": 0,
-        "near_zero_area_triangles": 8,
+        "near_zero_area_triangles": 0,
         "duplicate_triangles": 0,
         "boundary_edges": 0,
         "non_manifold_edges": 0,
         "inconsistent_winding_edges": 0,
-        "connected_components": 1,
-        "signed_volume_mm3": 33372.008475345414,
+        "connected_components": 3,
+        "signed_volume_mm3": 31156.52724525858,
         "bounds_mm": [
-          -25.5416316986084,
-          -21.51583480834961,
-          0.0,
-          26.09671974182129,
-          22.126741409301758,
-          66.38477325439453
+          -24.0,
+          -20.000001907348633,
+          -1.0643690373512982e-09,
+          24.000001907348633,
+          20.0,
+          66.11859130859375
         ],
         "manifold_status": "Error.NoError",
-        "manifold_volume_mm3": 33372.008475348106,
-        "meshlab_selected_faces": 4,
+        "manifold_volume_mm3": 31156.527245258585,
+        "meshlab_selected_faces": 0,
         "self_intersection_pairs": 0,
         "topology": {
           "boundary_edges": 0,
-          "connected_components_number": 1,
-          "edges_number": 954366,
-          "faces_number": 636244,
-          "genus": 147,
+          "connected_components_number": 3,
+          "edges_number": 758253,
+          "faces_number": 505502,
+          "genus": 85,
           "incident_faces_on_non_two_manifold_edges": 0,
           "incident_faces_on_non_two_manifold_vertices": 0,
           "is_mesh_two_manifold": true,
@@ -52,20 +52,28 @@
           "non_two_manifold_vertices": 0,
           "number_holes": 0,
           "unreferenced_vertices": 0,
-          "vertices_number": 317830
+          "vertices_number": 252587
         },
         "self_intersections_checked": true,
-        "sha256": "346dfc0d2b06b0f01965df7592c63dd0a0a4c105ed1aa816670130944045a53a",
+        "sha256": "a82172e248844f14719059d80490425a97acdbacf73397bc9ad6e344073c92bc",
         "passed": true
       },
-      "contactChecks": {
-        "sharedContactPlanes": 1,
-        "individualContactLandings": 72,
-        "localContactCuts": 72,
-        "maxLocalPlaneViolationMm": 1.2950833775773305e-05,
-        "maxSharedPlaneViolationMm": 1.0013580322265625e-05,
-        "contactPlaneToleranceMm": 2e-05
+      "junctionMode": "implicit-smooth-union",
+      "junctionBlendMm": 2.4,
+      "contactFootprints": {
+        "roots": {
+          "verifiedContacts": 12,
+          "totalContacts": 12,
+          "minimumMarginMm": 3.367855235584719
+        },
+        "targets": {
+          "verifiedContacts": 72,
+          "totalContacts": 72,
+          "minimumMarginMm": 0.6018107329161007
+        }
       },
+      "solidComponents": 1,
+      "enclosedCavities": 2,
       "printabilityCertified": false
     },
     {
@@ -81,35 +89,35 @@
         },
         "file": "model.stl",
         "binary_size_valid": true,
-        "triangles": 792398,
-        "vertices_exact_weld": 395819,
+        "triangles": 610618,
+        "vertices_exact_weld": 305119,
         "finite": true,
         "zero_area_triangles": 0,
-        "near_zero_area_triangles": 2,
+        "near_zero_area_triangles": 0,
         "duplicate_triangles": 0,
         "boundary_edges": 0,
         "non_manifold_edges": 0,
         "inconsistent_winding_edges": 0,
         "connected_components": 1,
-        "signed_volume_mm3": 21736.126520301783,
+        "signed_volume_mm3": 18897.12259020456,
         "bounds_mm": [
-          -25.59598159790039,
-          -21.87700843811035,
-          0.0,
-          26.923036575317383,
-          22.118370056152344,
-          54.63212203979492
+          -24.0,
+          -20.000001907348633,
+          -1.0643690373512982e-09,
+          24.000001907348633,
+          20.0,
+          54.451595306396484
         ],
         "manifold_status": "Error.NoError",
-        "manifold_volume_mm3": 21736.126520301787,
+        "manifold_volume_mm3": 18897.122590204002,
         "meshlab_selected_faces": 0,
         "self_intersection_pairs": 0,
         "topology": {
           "boundary_edges": 0,
           "connected_components_number": 1,
-          "edges_number": 1188597,
-          "faces_number": 792398,
-          "genus": 191,
+          "edges_number": 915927,
+          "faces_number": 610618,
+          "genus": 96,
           "incident_faces_on_non_two_manifold_edges": 0,
           "incident_faces_on_non_two_manifold_vertices": 0,
           "is_mesh_two_manifold": true,
@@ -117,18 +125,28 @@
           "non_two_manifold_vertices": 0,
           "number_holes": 0,
           "unreferenced_vertices": 0,
-          "vertices_number": 395819
+          "vertices_number": 305119
         },
         "self_intersections_checked": true,
-        "sha256": "4b3062ac6cca91a9c46aa54eb85e9dbb9d92f542d6539d5484b8db88509956ff",
+        "sha256": "b70c61510cf7d5cec8fc90df5221209e5c66e9acdfde0cc312636b3a02bc1e43",
         "passed": true
       },
-      "contactChecks": {
-        "sharedContactPlanes": 2,
-        "individualContactLandings": 0,
-        "maxSharedPlaneViolationMm": 1.2082228785459392e-05,
-        "contactPlaneToleranceMm": 2e-05
+      "junctionMode": "implicit-smooth-union",
+      "junctionBlendMm": 2.4,
+      "contactFootprints": {
+        "roots": {
+          "verifiedContacts": 12,
+          "totalContacts": 12,
+          "minimumMarginMm": 4.003501076922479
+        },
+        "targets": {
+          "verifiedContacts": 96,
+          "totalContacts": 96,
+          "minimumMarginMm": 0.6157308481205348
+        }
       },
+      "solidComponents": 1,
+      "enclosedCavities": 0,
       "printabilityCertified": false
     },
     {
@@ -144,8 +162,8 @@
         },
         "file": "model.stl",
         "binary_size_valid": true,
-        "triangles": 356446,
-        "vertices_exact_weld": 178117,
+        "triangles": 400546,
+        "vertices_exact_weld": 200189,
         "finite": true,
         "zero_area_triangles": 0,
         "near_zero_area_triangles": 0,
@@ -154,25 +172,25 @@
         "non_manifold_edges": 0,
         "inconsistent_winding_edges": 0,
         "connected_components": 1,
-        "signed_volume_mm3": 27469.01794835093,
+        "signed_volume_mm3": 26628.648419609093,
         "bounds_mm": [
-          -25.666641235351562,
-          -21.333911895751953,
-          0.0,
-          26.62681007385254,
-          21.30938148498535,
-          64.0
+          -24.0,
+          -20.000001907348633,
+          -1.0643690373512982e-09,
+          24.000001907348633,
+          20.0,
+          63.941497802734375
         ],
         "manifold_status": "Error.NoError",
-        "manifold_volume_mm3": 27469.01794835094,
+        "manifold_volume_mm3": 26628.648419609093,
         "meshlab_selected_faces": 0,
         "self_intersection_pairs": 0,
         "topology": {
           "boundary_edges": 0,
           "connected_components_number": 1,
-          "edges_number": 534669,
-          "faces_number": 356446,
-          "genus": 54,
+          "edges_number": 600819,
+          "faces_number": 400546,
+          "genus": 43,
           "incident_faces_on_non_two_manifold_edges": 0,
           "incident_faces_on_non_two_manifold_vertices": 0,
           "is_mesh_two_manifold": true,
@@ -180,20 +198,28 @@
           "non_two_manifold_vertices": 0,
           "number_holes": 0,
           "unreferenced_vertices": 0,
-          "vertices_number": 178117
+          "vertices_number": 200189
         },
         "self_intersections_checked": true,
-        "sha256": "8fef38f803c9d849008d83d07d85369cd0608609bfaefefc3af9d7f8d6f04c7e",
+        "sha256": "a33f18bf8e99f30fb08158b838643f3ad01d4167d4d43616753392396e21e35a",
         "passed": true
       },
-      "contactChecks": {
-        "sharedContactPlanes": 1,
-        "individualContactLandings": 32,
-        "localContactCuts": 32,
-        "maxLocalPlaneViolationMm": 1.2652154000960821e-05,
-        "maxSharedPlaneViolationMm": 1.0013580322265625e-05,
-        "contactPlaneToleranceMm": 2e-05
+      "junctionMode": "implicit-smooth-union",
+      "junctionBlendMm": 2.4,
+      "contactFootprints": {
+        "roots": {
+          "verifiedContacts": 8,
+          "totalContacts": 8,
+          "minimumMarginMm": 2.0096663981125205
+        },
+        "targets": {
+          "verifiedContacts": 32,
+          "totalContacts": 32,
+          "minimumMarginMm": 0.6298301624169795
+        }
       },
+      "solidComponents": 1,
+      "enclosedCavities": 0,
       "printabilityCertified": false
     }
   ]
