@@ -9,4 +9,3 @@ export {generateNetwork} from './core/network-shared-tips.js';
 export {preparePrintableModel} from './core/printable-model.js';
 export {contactPlane,deriveContactClips} from './core/contact-planes.js';
 export {smoothNetworkPaths} from './core/organic-paths.js';
-export {addTentacles} from './core/tentacles.js';
