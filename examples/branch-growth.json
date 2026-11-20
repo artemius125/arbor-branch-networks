@@ -1,0 +1,42 @@
+{
+  "roots": [
+    {"x": -16, "y": 0, "z": -8, "id": "root-0"},
+    {"x": 17, "y": 0, "z": -9, "id": "root-1"},
+    {"x": 0, "y": 0, "z": 17, "id": "root-2"}
+  ],
+  "targets": [
+    {"x": -11, "y": 85, "z": -8, "id": "tip-0"},
+    {"x": 13, "y": 90, "z": -9, "id": "tip-1"},
+    {"x": 3, "y": 94, "z": 14, "id": "tip-2"},
+    {"x": -36, "y": 78, "z": -10, "id": "tip-3"},
+    {"x": 36, "y": 83, "z": -7, "id": "tip-4"},
+    {"x": 6, "y": 84, "z": 37, "id": "tip-5"},
+    {"x": -3, "y": 79, "z": -28, "id": "tip-6"},
+    {"x": 11, "y": 75, "z": -31, "id": "tip-7"},
+    {"x": -16, "y": 79, "z": 28, "id": "tip-8"},
+    {"x": -42, "y": 68, "z": -22, "id": "tip-9"},
+    {"x": 42, "y": 71, "z": -18, "id": "tip-10"},
+    {"x": 21, "y": 71, "z": 38, "id": "tip-11"},
+    {"x": -30, "y": 62, "z": 8, "id": "tip-12"},
+    {"x": 29, "y": 64, "z": 8, "id": "tip-13"},
+    {"x": -23, "y": 66, "z": 36, "id": "tip-14"},
+    {"x": -12, "y": 66, "z": -37, "id": "tip-15"},
+    {"x": 20, "y": 62, "z": -39, "id": "tip-16"},
+    {"x": -7, "y": 66, "z": 43, "id": "tip-17"},
+    {"x": -43, "y": 58, "z": -3, "id": "tip-18"},
+    {"x": 39, "y": 56, "z": 21, "id": "tip-19"},
+    {"x": -27, "y": 53, "z": 21, "id": "tip-20"},
+    {"x": -25, "y": 72, "z": -31, "id": "tip-21"},
+    {"x": 30, "y": 68, "z": -30, "id": "tip-22"},
+    {"x": 1, "y": 71, "z": 47, "id": "tip-23"}
+  ],
+  "options": {
+    "seed": 2341, "assignment": "balanced", "maxAngle": 40,
+    "curves": {"amount": 1, "maxOffset": 10, "sampleStep": 0.48},
+    "thickness": {"tipDiameter": 3.2, "rootDiameter": 10.4, "pipeExponent": 2.7}
+  },
+  "growth": {
+    "maxDepth": 4, "minRise": 11, "junctionSpacing": 7, "minDiameter": 3.2,
+    "merges": {"count": 3, "diameter": 3.6, "maxSpan": 36, "maxRise": 56, "minY": 18, "maxY": 79}
+  }
+}

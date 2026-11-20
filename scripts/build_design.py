@@ -244,8 +244,9 @@ def build_design(path, output, audit=False):
             points,report=sample_attachment(selection,bodies,seed+i+(0 if role=='roots' else 1009),f'{role}-{i}',(root_radius if role=='roots' else tip_radius)+blend+margin if organic else 0)
             contacts[role].extend(points);sampling[role].append(report)
     network_input={**contacts,'organicPaths':True,'options':design.get('options',{}),'mesh':design.get('mesh',{'voxel':.45,'smooth':.75,'floorY':0,'maxCells':16000000})}
-    if 'weave' in design:
-        network_input['weave'] = design['weave']
+    for mode in ('weave', 'growth'):
+        if mode in design:
+            network_input[mode] = design[mode]
     output.mkdir(parents=True,exist_ok=True)
     (output/'design.json').write_text(json.dumps(design,indent=2)+'\n')
     (output/'network-input.json').write_text(json.dumps(network_input,indent=2)+'\n')
@@ -262,19 +263,22 @@ def build_design(path, output, audit=False):
     contact_bounds=[] if organic else shared_contact_planes(contacts)
     landings=[];contact_cutters=[];local_contact_checks=[];debris=[]
     fragment_limit=network_input['mesh'].get('voxel',.45)**3*.25
+    network_report=json.loads((output/'network-report.json').read_text())
+    graph_nodes=network_report['graph']['nodes']
+    unused_roots=set(network_report.get('growth',{}).get('unusedRootIds',[]))
+    node_radii={('roots' if n['kind']=='root' else 'targets',n.get('rootId') if n['kind']=='root' else n.get('targetId')):n['radius'] for n in graph_nodes if n['kind'] in ('root','tip')}
     if not organic:
         # Branch-only designs end on their explicit contact planes. No separate
         # cylindrical pads are added, including when no substrate is present.
-        nodes=json.loads((output/'network-report.json').read_text())['graph']['nodes']
-        radii={('roots' if n['kind']=='root' else 'targets',n.get('rootId') if n['kind']=='root' else n.get('targetId')):n['radius'] for n in nodes if n['kind'] in ('root','tip')}
         for role in ('roots','targets'):
             for contact in contacts[role]:
+                if role=='roots' and contact['id'] in unused_roots: continue
                 plane=contact.get('contactPlane',{'point':contact,'normal':{'x':0,'y':1 if role=='roots' else -1,'z':0}})
                 point=np.array([plane['point'][k] for k in ('x','y','z')],dtype=float)
                 normal=np.array([plane['normal'][k] for k in ('x','y','z')],dtype=float);normal/=np.linalg.norm(normal)
                 if any(np.allclose(normal,n,atol=1e-8,rtol=0) and abs(normal@point-d)<1e-7 for n,d in contact_bounds): continue
                 length=max(.6,network_input['mesh'].get('voxel',.45)*2)
-                radius=radii[(role,contact['id'])]
+                radius=node_radii[(role,contact['id'])]
                 depth=max(radius*3,length*2)
                 cutter=trimesh.creation.cylinder(radius=radius+network_input['mesh'].get('voxel',.45)*2,height=depth,sections=32)
                 cut_rotation=trimesh.geometry.align_vectors([0,0,1],-normal)
@@ -337,12 +341,13 @@ def build_design(path, output, audit=False):
     report['contactPlaneChecksApplicable']=not organic
     report['junctionBlendMm']=blend if organic else 0
     report['rootRadiusBoundMm']=root_radius
-    graph_nodes=json.loads((output/'network-report.json').read_text())['graph']['nodes']
-    node_radii={('roots' if n['kind']=='root' else 'targets',n.get('rootId') if n['kind']=='root' else n.get('targetId')):n['radius'] for n in graph_nodes if n['kind'] in ('root','tip')}
     footprint={}
     for role in ('roots','targets'):
-        margins=[p['surfaceClearanceMm']-node_radii[(role,p['id'])]-blend for p in contacts[role] if 'surfaceClearanceMm' in p]
-        footprint[role]={'verifiedContacts':len(margins),'totalContacts':len(contacts[role]),'minimumMarginMm':min(margins) if margins else None}
+        active=[p for p in contacts[role] if role != 'roots' or p['id'] not in unused_roots]
+        margins=[p['surfaceClearanceMm']-node_radii[(role,p['id'])]-blend for p in active if 'surfaceClearanceMm' in p]
+        footprint[role]={'verifiedContacts':len(margins),'totalContacts':len(active),'minimumMarginMm':min(margins) if margins else None}
+    if unused_roots:
+        footprint['roots']['unusedRootIds']=sorted(unused_roots)
     report['contactFootprints']=footprint
     report['exportSimplificationToleranceMm']=1e-4
     report['sharedContactPlanes']=len(contact_bounds)
