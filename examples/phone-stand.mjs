@@ -2,9 +2,11 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {generateNetwork, randomGenerator, buildImplicitMesh, smoothNetworkPaths, writeBinarySTL, varyBranchPaths, weaveBranchPaths, packBranchPaths, connectFootprint, makeRisingArch} from '../model.js';
 
-const [folder, seedInput = '4104'] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const smoothExport = args.includes('--smooth');
+const [folder, seedInput = '4104'] = args.filter(arg => arg !== '--smooth');
 if (!folder || !Number.isInteger(Number(seedInput))) {
-  throw new Error('Usage: node examples/phone-stand.mjs <new output directory> [seed]');
+  throw new Error('Usage: node examples/phone-stand.mjs <new output directory> [seed] [--smooth]');
 }
 const destination = resolve(folder);
 await mkdir(destination);
@@ -177,7 +179,7 @@ function clearance(x,y,z) {
   const bounds=[Math.abs(x)-38,Math.abs(h-80)-80,Math.abs(d-phoneThickness/2)-phoneThickness/2];
   return Math.hypot(...bounds.map(value=>Math.max(0,value)))+Math.min(0,Math.max(...bounds))-.10;
 }
-const printSupport={angle:38,maxExpansion:2.2,layerHeight:.2,clearance};
+const printSupport={angle:38,maxExpansion:2.2,...(smoothExport ? {} : {layerHeight:.2}),clearance};
 const mesh = buildImplicitMesh({segments,floorY:0,voxel:.46,smooth:1,maxCells:40000000,printSupport});
 await writeFile(resolve(destination,'arbor-phone-stand.stl'),new Uint8Array(writeBinarySTL(mesh)));
 const allTargets = [...backTips,...seatTips,...lipTips];

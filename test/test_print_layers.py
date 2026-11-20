@@ -76,6 +76,25 @@ class PrintLayerTests(unittest.TestCase):
             checked = self.run_script('check_branch_width.py',result,design,'--path-group','links','--scale',1.5,'--min-width',7)
             self.assertEqual(checked.returncode,2,checked.stderr)
 
+    def test_flat_base_brings_the_full_lower_footprint_onto_the_bed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, final = (Path(directory)/name for name in ('raw.stl','flat.stl'))
+            foot = manifold3d.Manifold.cube([4,5,1])
+            ledge = manifold3d.Manifold.cube([6,5,1.3]).translate([-1,0,.3])
+            mesh = (foot+ledge).to_mesh()
+            trimesh.Trimesh(np.asarray(mesh.vert_properties)[:,:3],
+                            np.asarray(mesh.tri_verts),process=False).export(source)
+            result = self.run_script('flatten_print_base.py',source,final,'--base-layers',4)
+            self.assertEqual(result.returncode,0,result.stderr)
+            report = json.loads(result.stdout)
+            self.assertAlmostEqual(report['heightMm'],1.6,places=5)
+            self.assertGreater(report['floorAreaMm2'],30.)
+            fixed = trimesh.load(final)
+            self.assertTrue(fixed.is_volume)
+            off_bed = ((fixed.face_normals[:,2]<-.01) & (fixed.triangles_center[:,2]>.00001) &
+                       (fixed.triangles_center[:,2]<.79))
+            self.assertFalse(off_bed.any())
+
 
 if __name__ == '__main__':
     unittest.main()

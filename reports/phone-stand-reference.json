@@ -77,5 +77,24 @@
       "minimumRequiredMm": 3.3,
       "minimumMeasuredMm": 3.844451872909117
     }
+  },
+  "smoothFlatBase120Mm": {
+    "sha256": "f60ae8367dc8b89977aa271233725461d46a433038171ef20d5dd1ce146a0a60",
+    "heightMm": 120.0,
+    "flatBaseMm": 3.2,
+    "floorAreaMm2": 3934.801973333448,
+    "baseOpenings": 18,
+    "selfIntersectionPairs": 0,
+    "joinedRegions": 17,
+    "orcaTest": {
+      "version": "2.5.1",
+      "layerMm": 0.2,
+      "initialLayerMm": 0.2,
+      "nozzleMm": 0.4,
+      "supports": false,
+      "strict": true,
+      "warnings": [],
+      "localTestProfile": true
+    }
   }
 }
