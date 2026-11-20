@@ -49,12 +49,12 @@ export function varyBranchPaths(paths, {seed = 1847, maxAngle = 40, amplitude = 
 /** Add rising swept links between distinct trees. Both ends lie inside
  * thicker parent branches, beyond the free span of the link. */
 export function weaveBranchPaths(paths, {
-  seed = 1847, maxAngle = 40, count = 0, diameter = 3.4, maxSpan = 14,
+  seed = 1847, maxAngle = 40, count = 0, diameter = 3.4, maxSpan = 14, maxRise = maxSpan * 1.45,
   minY = -Infinity, maxY = Infinity, sampleStep = .5, isClear = () => true,
 } = {}) {
   if (!Number.isInteger(count) || count < 0 || count > 256 ||
-      ![diameter, maxSpan, sampleStep].every(value => Number.isFinite(value) && value > 0)) {
-    throw new Error('Invalid branch weave count, diameter, span or sample step');
+      ![diameter, maxSpan, maxRise, sampleStep].every(value => Number.isFinite(value) && value > 0)) {
+    throw new Error('Invalid branch weave count, diameter, span, rise or sample step');
   }
   if (!count) return [];
   const random = randomGenerator(seed);
@@ -73,7 +73,6 @@ export function weaveBranchPaths(paths, {
   anchors.sort((a, b) => a.point.y - b.point.y);
 
   const candidates = [];
-  const maxRise = maxSpan * 1.45;
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i];
     for (let j = i + 1; j < anchors.length; j++) {

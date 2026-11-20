@@ -36,6 +36,7 @@ test('weave links distinct branches with embedded ends and respects a keep-out c
   const links = weaveBranchPaths(paths, settings);
   assert.equal(links.length, 2);
   assert.deepEqual(links, weaveBranchPaths(paths, settings));
+  assert.deepEqual(weaveBranchPaths(paths, {...settings, maxRise: 10}), []);
   for (const link of links) {
     assert.notEqual(link.fromPath, link.toPath);
     assert(link.points.every(p => p.radius === settings.diameter / 2));

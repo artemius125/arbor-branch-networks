@@ -53,7 +53,17 @@ class Slicer:
         return area
 
 
-def check(path, layer, angle, tolerance):
+
+def minimum_width_section(section, width):
+    """Keep material covered by disks of the specified diameter."""
+    if width == 0 or section.is_empty:
+        return section
+    radius = width/2
+    centers = section.buffer(-radius, quad_segs=16)
+    return section.intersection(centers.buffer(radius, quad_segs=16))
+
+
+def check(path, layer, angle, tolerance, minimum_width=0):
     slicer = Slicer(path)
     bottom, top = slicer.bounds
     if abs(bottom) > .01:
@@ -61,6 +71,7 @@ def check(path, layer, angle, tolerance):
     allowance = layer*math.tan(math.radians(angle))
     previous = None
     layers = []
+    thin_layers = []
     for index in range(math.ceil(top/layer)):
         z = (index+.5)*layer
         if z >= top:
@@ -72,17 +83,24 @@ def check(path, layer, angle, tolerance):
             uncovered = section.difference(previous.buffer(allowance+tolerance, quad_segs=16))
             layers.append({'zMm': z, 'unsupportedAreaMm2': uncovered.area,
                            'sectionAreaMm2': section.area})
+        if minimum_width:
+            restored = minimum_width_section(section,minimum_width)
+            thin = section.difference(restored.buffer(tolerance,quad_segs=16)).area
+            if thin > 1e-5:
+                thin_layers.append({'zMm':z,'thinAreaMm2':thin})
         previous = section
     failed = [entry for entry in layers if entry['unsupportedAreaMm2'] > 1e-5]
     with path.open('rb') as stream:
         sha256 = hashlib.file_digest(stream, 'sha256').hexdigest()
     return {
-        'passed': not failed, 'sha256': sha256, 'layerMm': layer, 'angleFromVerticalDeg': angle,
+        'passed': not failed and not thin_layers, 'sha256': sha256, 'layerMm': layer, 'angleFromVerticalDeg': angle,
         'toleranceMm': tolerance, 'lateralAllowanceMm': allowance, 'checkedLayerPairs': len(layers),
         'failedLayerPairs': len(failed), 'worstUnsupportedAreaMm2': max(
             (entry['unsupportedAreaMm2'] for entry in layers), default=0.),
         'totalUnsupportedAreaMm2': sum(entry['unsupportedAreaMm2'] for entry in layers),
         'layers': layers,
+        **({'minimumWidthMm':minimum_width,'thinLayerCount':len(thin_layers),'thinLayers':thin_layers}
+           if minimum_width else {}),
     }
 
 
@@ -93,17 +111,18 @@ def main():
     parser.add_argument('--angle', type=float, default=45)
     parser.add_argument('--tolerance', type=float, default=.03)
     parser.add_argument('--report', type=Path)
+    parser.add_argument('--min-width', type=float, default=0, help='minimum printable in-plane feature width (mm)')
     args = parser.parse_args()
-    if not (all(map(math.isfinite, (args.layer,args.angle,args.tolerance))) and
-            args.layer > 0 and 0 < args.angle < 85 and args.tolerance >= 0):
+    if not (all(map(math.isfinite, (args.layer,args.angle,args.tolerance,args.min_width))) and
+            args.layer > 0 and 0 < args.angle < 85 and args.tolerance >= 0 and args.min_width >= 0):
         parser.error('Invalid layer height, angle or tolerance')
     try:
-        report = check(args.stl, args.layer, args.angle, args.tolerance)
+        report = check(args.stl, args.layer, args.angle, args.tolerance, args.min_width)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     if args.report:
         args.report.write_text(json.dumps(report, indent=2)+'\n')
-    print(json.dumps({k:v for k,v in report.items() if k != 'layers'},indent=2),flush=True)
+    print(json.dumps({k:v for k,v in report.items() if k not in ('layers','thinLayers')},indent=2),flush=True)
     return 0 if report['passed'] else 2
 
 

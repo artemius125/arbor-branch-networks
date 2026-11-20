@@ -8,9 +8,9 @@ from pathlib import Path
 import manifold3d
 import numpy as np
 import trimesh
-from shapely import orient_polygons
+from shapely import get_parts, orient_polygons, union_all
 
-from check_print_layers import Slicer
+from check_print_layers import Slicer, minimum_width_section
 
 
 def slab(section, height, thickness):
@@ -27,7 +27,7 @@ def slab(section, height, thickness):
     return manifold3d.CrossSection(contours).extrude(thickness).translate([0,0,height])
 
 
-def prepare(source, output, layer, angle, contour_tolerance):
+def prepare(source, output, layer, angle, contour_tolerance, minimum_width=0):
     slicer = Slicer(source)
     if abs(slicer.bounds[0]) > .01:
         raise ValueError('The source STL must sit on Z=0')
@@ -40,6 +40,7 @@ def prepare(source, output, layer, angle, contour_tolerance):
     slabs = []
     blocks = []
     removed = 0.
+    trimmed_thin = 0.
     layer_count = 0
     for i in range(math.ceil(slicer.bounds[1]/layer)):
         z = (i+.5)*layer
@@ -48,6 +49,14 @@ def prepare(source, output, layer, angle, contour_tolerance):
         desired = slicer.section(z).simplify(contour_tolerance,preserve_topology=True)
         section = desired if previous is None else desired.intersection(previous.buffer(allowance,quad_segs=12))
         removed += max(0.,desired.area-section.area)*layer
+        printable = minimum_width_section(section,minimum_width)
+        trimmed_thin += max(0.,section.area-printable.area)*layer
+        section = printable.simplify(contour_tolerance/2,preserve_topology=True) if minimum_width else printable
+        if previous is not None and minimum_width:
+            # A fragment can lie inside the angle buffer and still have no
+            # material immediately below it once minimum width is enforced.
+            section = union_all([part for part in get_parts(section)
+                                 if part.intersection(previous).area > 1e-7])
         if section.is_empty:
             if previous is None:
                 raise ValueError('The first layer has no material')
@@ -63,18 +72,27 @@ def prepare(source, output, layer, angle, contour_tolerance):
     solid = manifold3d.Manifold.batch_boolean(blocks,manifold3d.OpType.Add)
     if solid.is_empty() or solid.status() != manifold3d.Error.NoError or len(solid.decompose()) != 1:
         raise ValueError('Layer adaptation did not produce one connected solid')
-    # STL stores float32 coordinates. Weld and simplify in that precision
-    # before writing, so rounded Boolean intersections cannot leave slivers.
-    mesh = solid.simplify(1e-5).to_mesh()
-    vertices,inverse = np.unique(np.asarray(mesh.vert_properties)[:,:3],axis=0,return_inverse=True)
-    faces = inverse[np.asarray(mesh.tri_verts)].astype(np.uint32)
-    solid = manifold3d.Manifold(manifold3d.Mesh(vertices,faces)).simplify(.0001)
-    if solid.is_empty() or solid.status() != manifold3d.Error.NoError or len(solid.decompose()) != 1:
-        raise ValueError('Float32 conversion did not preserve the connected mesh')
-    mesh = solid.to_mesh()
-    trimesh.Trimesh(np.asarray(mesh.vert_properties)[:,:3],np.asarray(mesh.tri_verts),process=False).export(output)
+    # STL rounds coordinates to float32. Recheck its exact weld after
+    # simplification, including slivers exposed by rounding Boolean seams.
+    solid = solid.simplify(1e-5)
+    for tolerance in (.0001,.00015,.00035,.0008):
+        mesh = solid.to_mesh()
+        vertices,inverse = np.unique(np.asarray(mesh.vert_properties)[:,:3],axis=0,return_inverse=True)
+        faces = inverse[np.asarray(mesh.tri_verts)].astype(np.uint32)
+        solid = manifold3d.Manifold(manifold3d.Mesh(vertices,faces)).simplify(tolerance)
+        if solid.is_empty() or solid.status() != manifold3d.Error.NoError:
+            raise ValueError('Float32 conversion did not preserve the mesh')
+        mesh = solid.to_mesh()
+        vertices,inverse = np.unique(np.asarray(mesh.vert_properties)[:,:3],axis=0,return_inverse=True)
+        exact = trimesh.Trimesh(vertices,inverse[np.asarray(mesh.tri_verts)],process=False)
+        if exact.is_volume and exact.area_faces.min() > 1e-14 and len(solid.decompose()) == 1:
+            exact.export(output)
+            break
+    else:
+        raise ValueError('Float32 export still contains invalid faces or edges')
     return {'layers':layer_count,'layerMm':layer,'angleFromVerticalDeg':angle,
-            'trimmedVolumeMm3':removed,'triangles':solid.num_tri()}
+            'trimmedVolumeMm3':removed,'minimumWidthMm':minimum_width,
+            'thinVolumeRemovedMm3':trimmed_thin,'triangles':solid.num_tri()}
 
 
 def main():
@@ -84,12 +102,13 @@ def main():
     parser.add_argument('--layer',type=float,default=.2)
     parser.add_argument('--angle',type=float,default=45)
     parser.add_argument('--contour-tolerance',type=float,default=.025)
+    parser.add_argument('--min-width',type=float,default=0,help='minimum printable in-plane feature width (mm)')
     args=parser.parse_args()
-    if not (all(map(math.isfinite,(args.layer,args.angle,args.contour_tolerance))) and
-            args.layer>0 and 0<args.angle<70 and args.contour_tolerance>=0):
+    if not (all(map(math.isfinite,(args.layer,args.angle,args.contour_tolerance,args.min_width))) and
+            args.layer>0 and 0<args.angle<70 and args.contour_tolerance>=0 and args.min_width>=0):
         parser.error('Invalid layer, angle or contour tolerance')
     try:
-        result=prepare(args.source,args.output,args.layer,args.angle,args.contour_tolerance)
+        result=prepare(args.source,args.output,args.layer,args.angle,args.contour_tolerance,args.min_width)
     except (ValueError,OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(result,indent=2),flush=True)
