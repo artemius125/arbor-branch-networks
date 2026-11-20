@@ -1,0 +1,81 @@
+{
+  "example": "examples/phone-stand.mjs",
+  "seed": 4104,
+  "rawSha256": "1711c9ed7875ee11ccd8d8c83f5b6f1216797fe5942290f16f59ada452fb6da1",
+  "printSha256": "b2fb1f8e1aa39ca52228f8ca6fee08fd0b3a4f6c5180260b1002e5cd218ccf93",
+  "profile": {
+    "layerMm": 0.2,
+    "angleFromVerticalDeg": 45,
+    "contourToleranceMm": 0.052,
+    "layerAuditToleranceMm": 0.03,
+    "adaptationMinimumWidthMm": 1.82
+  },
+  "mesh": {
+    "triangles": 1813698,
+    "connected_components": 1,
+    "boundary_edges": 0,
+    "self_intersection_pairs": 0
+  },
+  "layerAudit": {
+    "checkedPairs": 478,
+    "unsupportedPairs": 0,
+    "globalWidthProbeMm": 1.6,
+    "thinLayers": [
+      {
+        "zMm": 36.9,
+        "thinAreaMm2": 0.002153033032141092
+      }
+    ]
+  },
+  "linkAudit": {
+    "checkedPaths": 57,
+    "minimumRequiredMm": 2.7,
+    "minimumMeasuredMm": 3.044889226242165
+  },
+  "fit": {
+    "phoneWidthMm": 76,
+    "phoneHeightMm": 160,
+    "checkedPhoneThicknessMm": [
+      6,
+      12,
+      22
+    ],
+    "maximumNominalInterferenceMm3": 0.0,
+    "physicalPrintChecked": false
+  },
+  "scaled120Mm": {
+    "commandOptions": [
+      "--height",
+      "120",
+      "--layer",
+      ".2",
+      "--contour-tolerance",
+      ".052"
+    ],
+    "sha256": "51f284d70a3d3f5164febff638097828e169d86c8f367ad794beff2c9cbc694b",
+    "scale": 1.2468230215932272,
+    "boundsMm": [
+      -56.627220153808594,
+      -66.95787811279297,
+      0.0,
+      56.65630340576172,
+      56.2272834777832,
+      120.0
+    ],
+    "mesh": {
+      "triangles": 2108702,
+      "connected_components": 1,
+      "boundary_edges": 0,
+      "self_intersection_pairs": 0
+    },
+    "layerAudit": {
+      "checkedPairs": 599,
+      "unsupportedPairs": 0
+    },
+    "linkAudit": {
+      "checkedPaths": 57,
+      "minimumRequiredMm": 3.3,
+      "minimumMeasuredMm": 3.844451872909117
+    }
+  }
+}

@@ -57,6 +57,25 @@ class PrintLayerTests(unittest.TestCase):
             self.assertEqual(after.returncode,0,after.stderr+after.stdout)
             self.assertLess(trimesh.load(final).bounds[1,0],6.)
 
+    def test_height_export_uses_exact_whole_layers_and_checks_scaled_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, result, design = (root/name for name in ('raw.stl','120.stl','design.json'))
+            mesh = manifold3d.Manifold.cube([4,4,4]).translate([-2,-2,0]).to_mesh()
+            trimesh.Trimesh(np.asarray(mesh.vert_properties)[:,:3],
+                            np.asarray(mesh.tri_verts), process=False).export(source)
+            adapted = self.run_script('adapt_print_layers.py',source,result,'--height',6.0)
+            self.assertEqual(adapted.returncode,0,adapted.stderr)
+            self.assertEqual(json.loads(adapted.stdout)['layers'],30)
+            self.assertAlmostEqual(trimesh.load(result).extents[2],6.,places=4)
+            self.assertEqual(self.run_script('check_print_layers.py',result).returncode,0)
+            design.write_text(json.dumps({'links':[{'points':[
+                {'x':0,'y':.4,'z':0},{'x':0,'y':3.6,'z':0}]}]}))
+            checked = self.run_script('check_branch_width.py',result,design,'--path-group','links','--scale',1.5)
+            self.assertEqual(checked.returncode,0,checked.stderr)
+            checked = self.run_script('check_branch_width.py',result,design,'--path-group','links','--scale',1.5,'--min-width',7)
+            self.assertEqual(checked.returncode,2,checked.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
