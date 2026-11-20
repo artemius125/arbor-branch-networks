@@ -244,6 +244,8 @@ def build_design(path, output, audit=False):
             points,report=sample_attachment(selection,bodies,seed+i+(0 if role=='roots' else 1009),f'{role}-{i}',(root_radius if role=='roots' else tip_radius)+blend+margin if organic else 0)
             contacts[role].extend(points);sampling[role].append(report)
     network_input={**contacts,'organicPaths':True,'options':design.get('options',{}),'mesh':design.get('mesh',{'voxel':.45,'smooth':.75,'floorY':0,'maxCells':16000000})}
+    if 'weave' in design:
+        network_input['weave'] = design['weave']
     output.mkdir(parents=True,exist_ok=True)
     (output/'design.json').write_text(json.dumps(design,indent=2)+'\n')
     (output/'network-input.json').write_text(json.dumps(network_input,indent=2)+'\n')
