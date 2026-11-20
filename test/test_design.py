@@ -101,6 +101,13 @@ class SurfaceTests(unittest.TestCase):
         printed=mesh.copy();printed.apply_transform(workflow.TO_PRINT)
         with tempfile.TemporaryDirectory() as directory:
             printed.export(Path(directory)/'input.stl')
+            inches = printed.copy()
+            inches.apply_scale(1 / 25.4)
+            inches.export(Path(directory)/'inches.stl')
+            scaled = workflow.read_body({'id':'scaled','source':{'kind':'file','path':'inches.stl','axes':'Z_UP','scaleToMm':25.4},'transform':{'translation':[2,3,4]}},Path(directory))
+            np.testing.assert_allclose(scaled.bounds, mesh.bounds + [2,3,4], atol=2e-6)
+            with self.assertRaisesRegex(ValueError, 'scaleToMm'):
+                workflow.read_body({'id':'scaled','source':{'kind':'file','path':'inches.stl','axes':'Z_UP','scaleToMm':0}},Path(directory))
             loaded=workflow.read_body({'id':'loaded','source':{'kind':'file','path':'input.stl','axes':'Z_UP'}},Path(directory))
             np.testing.assert_allclose(loaded.bounds,mesh.bounds,atol=1e-6)
             with self.assertRaisesRegex(ValueError,'axes'):

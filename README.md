@@ -7,7 +7,8 @@
 Скилл [arbor-design](skills/arbor-design/SKILL.md) позволяет Codex выбирать поверхности деталей, генерировать точки и ветви и экспортировать единую модель без ручной работы в браузере.
 
 ```sh
-python3 -m pip install --target .runtime/python -r requirements-audit.txt
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-audit.txt
 python3 skills/arbor-design/scripts/arbor.py examples/agent/cube-on-edge.json --output output/agent-cube --audit
 python3 skills/arbor-design/scripts/arbor.py examples/agent/tilted-platform.json --output output/agent-tilted --audit
 python3 -m http.server 8766 --bind 127.0.0.1
@@ -17,10 +18,13 @@ python3 -m http.server 8766 --bind 127.0.0.1
 Для автоматического обнаружения Codex установите скилл символической ссылкой:
 
 ```sh
-ln -s /absolute/path/to/arbor/skills/arbor-design ~/.codex/skills/arbor-design
+mkdir -p ~/.codex/skills
+ln -s "$(pwd)/skills/arbor-design" ~/.codex/skills/arbor-design
 ```
 
-При копировании скилла вместо ссылки задайте `ARBOR_HOME`. Node.js должен быть в PATH или `ARBOR_NODE`. Python-зависимости изолированы в `.runtime/python`; при прямом запуске `scripts/build_design.py` задайте `PYTHONPATH=.runtime/python`. Минимальные зависимости сборки — `requirements-design.txt`; `--audit` требует полный `requirements-audit.txt`.
+Выполните установку из корня репозитория. В новом чате Codex вызовите `$arbor-design` и передайте файл детали либо размеры и описание формы. Укажите поверхности крепления и направление печати, если они заданы конструкцией. При отдельном копировании скилла задайте `ARBOR_HOME` с путём к checkout. Нужны Python 3.12 и Node.js в PATH или `ARBOR_NODE`. Сборка использует локальную `.venv`, сохраняя поддержку прежней установки в `.runtime/python`. Для сборки без `--audit` достаточно `requirements-design.txt`.
+
+Для своей детали создайте дизайн по схеме ниже. `python3 skills/arbor-design/scripts/arbor.py design.json --inspect` покажет размеры, объём и границы тел после преобразований в миллиметры. Затем запустите сборку с `--output output/my-part --audit`. Если исходник STL или OBJ записан в других единицах, задайте у источника `scaleToMm` (например, 25.4 для дюймов).
 
 [Схема дизайна](skills/arbor-design/references/design-schema.md) описывает повёрнутые коробки, сферы, произвольные замкнутые треугольные тела, импорт STL/OBJ, несколько зон контакта и вычитание заданных пустот. Граф ветвления создаётся прежним JS-ядром. Python-слой выбирает контакты с отступом от края и рассчитывает знаковые расстояния до настоящих тел через MeshLib. Кубические кривые с общими касательными и плавное объединение полей формируют единую поверхность до извлечения сетки; Manifold проверяет сборку и выполняет заданные вычитания. Входные тела и контакты — Y-up, финальный STL — Z-up. Исходники деталей не изменяются. Выходной каталог должен быть новым или пустым.
 
@@ -30,7 +34,7 @@ ln -s /absolute/path/to/arbor/skills/arbor-design ~/.codex/skills/arbor-design
 
 ```sh
 node --test test/*.test.js
-PYTHONPATH=.runtime/python python3 -m unittest discover -s test -p test_design.py
+.venv/bin/python -m unittest discover -s test -p test_design.py
 ```
 
 Проверенные STL трёх общих примеров и SHA-256 описаны в [reports/agent-workflow.json](reports/agent-workflow.json). Проверка относится к этим файлам, а не к любому будущему набору параметров.

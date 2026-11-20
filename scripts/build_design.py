@@ -51,6 +51,11 @@ def read_body(spec, directory):
         mesh = load_exact(path)
         axes = source.get('axes')
         if axes not in ('Y_UP', 'Z_UP'): raise ValueError('Imported mesh requires axes: Y_UP or Z_UP')
+        scale = source.get('scaleToMm', 1)
+        if type(scale) not in (int, float) or not math.isfinite(scale) or scale <= 0:
+            raise ValueError('Imported mesh scaleToMm must be finite and positive')
+        if scale != 1:
+            mesh.apply_scale(scale)
         if axes == 'Z_UP': mesh.apply_transform(np.linalg.inv(TO_PRINT))
     else:
         raise ValueError(f'Unknown body source {kind}; convert CAD solids to a closed STL/OBJ first')
@@ -181,15 +186,41 @@ def shared_contact_planes(contacts):
             planes.append(first)
     return planes
 
+def load_design(path):
+    path = Path(path).resolve()
+    design = json.loads(path.read_text())
+    if design.get('units') != 'mm' or design.get('printAxis') != 'Y':
+        raise ValueError('Design requires units:mm and printAxis:Y')
+    bodies = {}
+    for spec in design['bodies']:
+        if spec['id'] in bodies:
+            raise ValueError('Body IDs must be unique')
+        bodies[spec['id']] = read_body(spec, path.parent)
+    return design, bodies
+
+
+def inspect_design(path):
+    design, bodies = load_design(path)
+    report = {'units': 'mm', 'upAxis': 'Y', 'bodies': []}
+    for spec in design['bodies']:
+        mesh = bodies[spec['id']]
+        report['bodies'].append({
+            'id': spec['id'],
+            'operation': spec.get('operation', 'union'),
+            'boundsMm': mesh.bounds.tolist(),
+            'extentsMm': mesh.extents.tolist(),
+            'volumeMm3': float(mesh.volume),
+            'faces': len(mesh.faces),
+        })
+    print(json.dumps(report, indent=2))
+
+
 def build_design(path, output, audit=False):
-    path=Path(path).resolve();output=Path(output).resolve()
-    if output.exists() and any(output.iterdir()): raise ValueError('Output directory must be empty; use a new design/version directory')
-    design=json.loads(path.read_text())
-    if design.get('units') != 'mm' or design.get('printAxis') != 'Y': raise ValueError('Design requires units:mm and printAxis:Y')
-    specs=design['bodies']; bodies={}
-    for spec in specs:
-        if spec['id'] in bodies: raise ValueError('Body IDs must be unique')
-        bodies[spec['id']]=read_body(spec,path.parent)
+    output = Path(output).resolve()
+    if output.exists() and any(output.iterdir()):
+        raise ValueError('Output directory must be empty; use a new design/version directory')
+    design, bodies = load_design(path)
+    specs = design['bodies']
     seed=int(design.get('options',{}).get('seed',1847))
     organic=any(s.get('operation','union')=='union' for s in specs)
     junction=design.get('junctions',{})
@@ -325,23 +356,39 @@ def build_design(path, output, audit=False):
     if not report['passed']: raise ValueError('Exported assembly failed geometry/contact checks; inspect build-report.json')
     if audit:
         environment=os.environ.copy()
-        environment['PYTHONPATH']=os.pathsep.join([str(ROOT/'.runtime/python'),environment.get('PYTHONPATH','')])
-        result=subprocess.run([sys.executable,str(ROOT/'scripts/audit_stl.py'),str(output/'model.stl'),'--self-intersections','--report',str(output/'stl-audit.json')],env=environment)
-        report['selfIntersectionsChecked']=True
-        report['stlAudit']='stl-audit.json'
-        report['auditPassed']=result.returncode==0
+        if Path(sys.prefix).resolve() != (ROOT / '.venv').resolve():
+            runtime = str(ROOT / '.runtime' / 'python')
+            environment['PYTHONPATH'] = os.pathsep.join(filter(None, [runtime, environment.get('PYTHONPATH')]))
+        audit_path = output / 'stl-audit.json'
+        result=subprocess.run([sys.executable,str(ROOT/'scripts/audit_stl.py'),str(output/'model.stl'),'--self-intersections','--report',str(audit_path)],env=environment)
+        audit_report = json.loads(audit_path.read_text()) if audit_path.is_file() else {}
+        report['selfIntersectionsChecked'] = audit_report.get('self_intersections_checked', False)
+        if audit_report:
+            report['stlAudit'] = audit_path.name
+        report['auditPassed'] = result.returncode == 0 and report['selfIntersectionsChecked'] and audit_report.get('passed', False)
         report['passed']=report['passed'] and report['auditPassed']
         (output/'build-report.json').write_text(json.dumps(report,indent=2)+'\n')
-        result.check_returncode()
+        if not report['auditPassed']:
+            raise ValueError('STL audit did not pass; inspect build-report.json and the audit output')
     print(json.dumps({'model':str(output/'model.stl'),'report':str(output/'build-report.json'),'passed':True,'printability':report['printability']}),flush=True)
     return report
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('design');parser.add_argument('--output',required=True);parser.add_argument('--audit',action='store_true')
+    parser.add_argument('design')
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--output', help='build into a new or empty directory')
+    mode.add_argument('--inspect', action='store_true', help='print body bounds, dimensions and volumes in design coordinates')
+    parser.add_argument('--audit', action='store_true')
     args=parser.parse_args()
-    try: build_design(args.design,args.output,args.audit)
-    except (ValueError,KeyError,RuntimeError,subprocess.CalledProcessError) as exc:
+    if args.inspect and args.audit:
+        parser.error('--audit requires --output')
+    try:
+        if args.inspect:
+            inspect_design(args.design)
+        else:
+            build_design(args.design, args.output, args.audit)
+    except (ValueError, KeyError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         print(f'Build failed: {exc}',file=sys.stderr);return 2
     return 0
 
