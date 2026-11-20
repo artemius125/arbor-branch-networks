@@ -20,17 +20,23 @@ export function varyBranchPaths(paths, {seed = 1847, maxAngle = 40, amplitude = 
   return paths.map(path => {
     const {points} = path;
     const startY = points[0].y, height = points.at(-1).y - startY;
-    const phases = Array.from({length: 4}, () => random() * 2 * Math.PI);
-    const frequency = 1.2 + random() * 1.15;
-    const offsets = points.map((point, i) => {
-      if (i === 0 || i === points.length - 1) return [0, 0];
+    const direction = random() * 2 * Math.PI;
+    const axis = [Math.cos(direction), Math.sin(direction)];
+    const skew = (random() * 2 - 1) * .58;
+    const strength = .55 + random() * .45;
+    const offsets = points.map(point => {
       const t = (point.y - startY) / height;
-      const envelope = Math.sin(Math.PI * t) ** 2;
-      const wave = t * 2 * Math.PI;
-      return [0, 2].map(j => envelope *
-        (.69 * Math.sin(wave * frequency + phases[j]) + .31 * Math.sin(wave * 3.1 + phases[j + 1])));
+      const envelope = 16 * (t * (1 - t)) ** 2;
+      const across = skew * (2 * t - 1);
+      return [
+        envelope * (axis[0] - across * axis[1]),
+        envelope * (axis[1] + across * axis[0]),
+      ];
     });
-    for (let scale = Math.min(amplitude, height * .22); scale >= .025; scale *= .65) {
+    // Limit the second derivative of the extra bow as the available length
+    // shrinks. A short fork only gets a slight drift, even at high amplitude.
+    const displacement = Math.min(amplitude * strength, height ** 2 * .0035);
+    for (let scale = displacement; scale >= .025; scale *= .65) {
       const varied = points.map((point, i) => ({
         ...point, x: point.x + scale * offsets[i][0], z: point.z + scale * offsets[i][1],
       }));
@@ -59,7 +65,7 @@ export function weaveBranchPaths(paths, {
     let previousY = -Infinity;
     for (const point of path.points) {
       if (point.y < minY || point.y > maxY || point.y - previousY < 2.7 ||
-          point.radius < radius * 1.20 || !isClear(point, radius)) continue;
+          point.radius < radius * 1.18 || !isClear(point, radius)) continue;
       anchors.push({point, pathIndex, tree: path.tree});
       previousY = point.y;
     }
@@ -92,19 +98,19 @@ export function weaveBranchPaths(paths, {
     if (treePairs.has(pair)) continue;
     const mid = ['x', 'y', 'z'].map(key => (a.point[key] + b.point[key]) / 2);
     if (midpoints.some(p => Math.hypot(mid[0]-p[0], mid[1]-p[1], mid[2]-p[2]) < diameter * 2.4)) continue;
-    const bend = (random() * 2 - 1) * Math.min(span * .20, 2.3);
+    const bend = (random() * 2 - 1) * Math.min(span * .12, 2);
     const steps = Math.max(4, Math.ceil(Math.hypot(span, rise) / sampleStep));
     const points = Array.from({length: steps + 1}, (_, i) => {
       if (i === 0 || i === steps) {
-        return {...(i === 0 ? a.point : b.point), radius: radius * 1.16};
+        return {...(i === 0 ? a.point : b.point), radius};
       }
       const t = i / steps;
-      const offset = bend * Math.sin(Math.PI * t) ** 2 * (1 + .37 * Math.sin(t * Math.PI * 2));
+      const offset = bend * 16 * (t * (1 - t)) ** 2;
       return {
         x: a.point.x + dx * t - offset * dz / span,
         y: a.point.y + rise * t,
         z: a.point.z + dz * t + offset * dx / span,
-        radius: radius * (1 + .16 * Math.cos(Math.PI * t) ** 2),
+        radius,
       };
     });
     if (!respectsSlope(points, slope) || !points.every(p => isClear(p, p.radius))) continue;

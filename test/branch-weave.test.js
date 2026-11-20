@@ -24,6 +24,13 @@ test('seeded variation moves the interior and preserves endpoints, radii and slo
   }
 });
 
+test('short paths limit curvature even at a high requested amplitude', () => {
+  const short = {tree: 0, points: paths[0].points.slice(0, 11)};
+  const [varied] = varyBranchPaths([short], {seed: 12, amplitude: 8});
+  const displacement = Math.max(...varied.points.map(p => Math.hypot(p.x, p.z)));
+  assert(displacement > 0 && displacement < .1);
+});
+
 test('weave links distinct branches with embedded ends and respects a keep-out callback', () => {
   const settings = {seed: 21, count: 4, diameter: 3.4, maxAngle: 45, maxSpan: 15, minY: 4, maxY: 35};
   const links = weaveBranchPaths(paths, settings);
@@ -31,6 +38,7 @@ test('weave links distinct branches with embedded ends and respects a keep-out c
   assert.deepEqual(links, weaveBranchPaths(paths, settings));
   for (const link of links) {
     assert.notEqual(link.fromPath, link.toPath);
+    assert(link.points.every(p => p.radius === settings.diameter / 2));
     for (const [i, p] of [[link.fromPath, link.points[0]], [link.toPath, link.points.at(-1)]]) {
       assert(paths[i].points.some(anchor => anchor.x === p.x && anchor.y === p.y && anchor.z === p.z && anchor.radius > p.radius));
     }
