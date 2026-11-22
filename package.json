@@ -1,1 +1,1 @@
-{"name":"arbor-lab","version":"0.1.0","private":true,"type":"module","scripts":{"start":"python3 -m http.server 8765 --bind 127.0.0.1","test":"node --test test/*.test.js"}}
+{"name":"arbor-lab","version":"0.2.0","private":true,"type":"module","scripts":{"start":"python3 -m http.server 8765 --bind 127.0.0.1","test":"node --test test/*.test.js"}}

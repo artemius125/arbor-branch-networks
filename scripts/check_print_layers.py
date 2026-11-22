@@ -70,6 +70,7 @@ def check(path, layer, angle, tolerance, minimum_width=0):
         raise ValueError(f'Model must sit on Z=0, got Z={bottom:.4f}')
     allowance = layer*math.tan(math.radians(angle))
     previous = None
+    first_area = 0.
     layers = []
     thin_layers = []
     for index in range(math.ceil(top/layer)):
@@ -79,10 +80,16 @@ def check(path, layer, angle, tolerance, minimum_width=0):
         section = slicer.section(z)
         if previous is None and section.is_empty:
             raise ValueError('First layer has no material')
+        if previous is None:
+            first_area = section.area
         if previous is not None:
-            uncovered = section.difference(previous.buffer(allowance+tolerance, quad_segs=16))
+            reach = previous.buffer(allowance+tolerance, quad_segs=16)
+            uncovered = section.difference(reach)
+            components = section.geoms if hasattr(section, 'geoms') else (section,)
+            new_islands = sum(part.area > 1e-5 and part.intersection(reach).area <= 1e-5
+                              for part in components)
             layers.append({'zMm': z, 'unsupportedAreaMm2': uncovered.area,
-                           'sectionAreaMm2': section.area})
+                           'sectionAreaMm2': section.area, 'unsupportedIslands': new_islands})
         if minimum_width:
             restored = minimum_width_section(section,minimum_width)
             thin = section.difference(restored.buffer(tolerance,quad_segs=16)).area
@@ -95,6 +102,8 @@ def check(path, layer, angle, tolerance, minimum_width=0):
     return {
         'passed': not failed and not thin_layers, 'sha256': sha256, 'layerMm': layer, 'angleFromVerticalDeg': angle,
         'toleranceMm': tolerance, 'lateralAllowanceMm': allowance, 'checkedLayerPairs': len(layers),
+        'firstLayerAreaMm2': first_area,
+        'layersWithUnsupportedIslands': sum(entry['unsupportedIslands'] > 0 for entry in layers),
         'failedLayerPairs': len(failed), 'worstUnsupportedAreaMm2': max(
             (entry['unsupportedAreaMm2'] for entry in layers), default=0.),
         'totalUnsupportedAreaMm2': sum(entry['unsupportedAreaMm2'] for entry in layers),

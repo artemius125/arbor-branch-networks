@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Arbor — каркасы из рёбер</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { font: 15px/1.4 system-ui, sans-serif; color: #1f312d; background: #e9eeea; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+  header { padding: 18px clamp(14px,4vw,38px) 14px; background: #f8faf8; border-bottom: 1px solid #d3dcd4; }
+  h1 { margin: 0 0 13px; font-size: 22px; font-weight: 660; letter-spacing: -.025em; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  button, a { color: inherit; font: inherit; }
+  button { cursor: pointer; }
+  nav button, nav a, .controls button, .controls a { border: 1px solid #c9d6cd; padding: 6px 10px; border-radius: 7px; background: #f8faf8; text-decoration: none; }
+  nav [aria-pressed="true"] { background: #294c40; color: #fff; border-color: #294c40; }
+  .viewport { position: relative; overflow: hidden; }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .controls { position: absolute; right: 14px; top: 12px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .controls [aria-pressed="true"] { background: #d5e5db; }
+  footer { background: #f8faf8; border-top: 1px solid #d3dcd4; padding: 12px clamp(14px,4vw,38px) 15px; }
+  h2 { margin: 0 0 4px; font-size: 17px; }
+  p { margin: 0; }
+  #summary { font-size: 14px; max-width: 68ch; }
+  #metrics, #help { color: #485f54; font-size: 12px; margin-top: 6px; }
+  #metrics[data-error="true"] { color: #9e4227; }
+  [hidden] { display: none !important; }
+  @media (max-width: 580px) {
+    header { padding-top: 10px; padding-bottom: 9px; }
+    h1 { font-size: 18px; margin-bottom: 7px; }
+    nav button, nav a, .controls button, .controls a { font-size: 12px; }
+  }
+</style>
+<script type="importmap">
+{"imports":{"three":"../../vendor/three/three.module.js","three/controls":"../../vendor/three/OrbitControls.js"}}
+</script>
+</head>
+<body>
+<header>
+  <h1>Arbor · Каркасы из рёбер</h1>
+  <nav aria-label="Образцы"></nav>
+</header>
+<main class="viewport" aria-label="Вращаемая 3D-модель">
+  <div class="controls">
+    <button id="print" type="button" aria-pressed="false" hidden>Версия для FFF</button>
+    <button id="branching" type="button" aria-pressed="false" hidden>Больше ветвлений</button>
+    <button id="original" type="button" aria-pressed="false">Исходный вариант</button>
+    <button id="fit" type="button">Вписать</button>
+    <button id="axes" type="button" aria-pressed="false" hidden>Каркас</button>
+    <a id="stl" download hidden>STL</a>
+  </div>
+</main>
+<footer>
+  <h2 id="title"></h2>
+  <p id="summary"></p>
+  <p id="metrics" role="status"></p>
+  <p id="help">Перетаскивание — поворот · Колесо — масштаб</p>
+</footer>
+<script type="module" src="./gallery.js"></script>
+</body>
+</html>

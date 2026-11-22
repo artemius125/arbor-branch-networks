@@ -24,6 +24,52 @@ function assertClosedConnected(mesh){
  assert.ok(volume>0,'closed surface must point outward');
  assert.ok(mesh.positions.every(Number.isFinite));
 }
+
+test('a sampled field can form a closed solid without branch segments', () => {
+ const size = 13, voxel = .5, origin = [-3, -3, -3];
+ const sample = field => Float32Array.from({length: size**3}, (_, i) => {
+  const x = i % size;
+  const y = Math.floor(i / size) % size;
+  const z = Math.floor(i / size**2);
+  return field(x * voxel - 3, y * voxel - 3, z * voxel - 3);
+ });
+ const grid = {origin, dimensions: [size, size, size], voxel, blend: 0};
+ const fieldSolids = [{...grid, values: sample((x, y, z) => Math.hypot(x, y, z) - 1.9)}];
+ assertClosedConnected(buildImplicitMesh({fieldSolids, voxel}));
+ const fieldCuts = [{...grid, values: sample((x, y, z) => Math.hypot(x, z) - .9)}];
+ const bored = buildImplicitMesh({fieldSolids, fieldCuts, voxel});
+ assertClosedConnected(bored);
+ for (let i = 0; i < bored.positions.length; i += 3) {
+  assert.ok(Math.hypot(bored.positions[i], bored.positions[i + 2]) > .75);
+ }
+});
+
+test('blending two whole paths does not thicken a resampled branch', () => {
+ const lower = [0, 0, 0, 1.3], middle = [0, 4, 0, 1.3], upper = [0, 8, 0, 1.3];
+ const limb = [0, 3, 0, 1.1, 4, 7, 0, 1.1];
+ const unsplit = buildImplicitMesh({segments: [...lower, ...upper, ...limb], pathEnds: [1, 2], branchBlend: 1});
+ const refined = buildImplicitMesh({
+  segments: [...lower, ...middle, ...middle, ...upper, ...limb],
+  pathEnds: [2, 3], branchBlend: 1,
+ });
+ assert.deepEqual(refined.indices, unsplit.indices);
+ assert.deepEqual(refined.positions, unsplit.positions);
+ assertClosedConnected(refined);
+});
+
+test('a steep taper uses the envelope of the swept radius at each section', () => {
+ const mesh = buildImplicitMesh({segments: [0, 0, 0, 1, 0, 4, 0, 3], voxel: .12, smooth: 0});
+ const section = [];
+ for (let i = 0; i < mesh.positions.length; i += 3) {
+  const [x, y, z] = mesh.positions.subarray(i, i + 3);
+  if (Math.abs(y - 2) < .10) {
+   section.push(Math.hypot(x, z) / (1 + y * .5));
+  }
+ }
+ assert.ok(section.length > 20);
+ assert.ok(Math.max(...section) > 1.14 && Math.max(...section) < 1.17);
+});
+
 test('the fork and base form one welded closed surface',()=>{
  assertClosedConnected(buildImplicitMesh({segments:new Float32Array([0,2,0,1.8,0,14,0,1.4,0,14,0,1.4,-4,24,0,.7,0,14,0,1.4,4,24,0,.7]),solids:[{kind:'box',x:0,y:1,z:0,h:2,sx:18,sz:18}],floorY:0,voxel:.65,smooth:.8}));
 });
