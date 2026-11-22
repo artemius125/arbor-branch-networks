@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Собор пустоты · Arbor</title>
+<style>
+  :root{color-scheme:dark;font:15px/1.45 system-ui,sans-serif;color:#eeeddf;background:#101b1c}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto}
+  header,footer{position:relative;z-index:1;padding:20px clamp(18px,5vw,64px)}
+  header{display:flex;justify-content:space-between;gap:18px;align-items:end}
+  h1{margin:0;font:clamp(32px,5vw,68px)/.98 Georgia,serif;letter-spacing:-.045em}
+  #size,p{margin:7px 0 0;color:#b9c7bc}
+  #stage{position:relative;min-height:300px;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  #status{position:absolute;top:45%;width:100%;text-align:center;margin:0;pointer-events:none}
+  nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:end}
+  button,a{border:1px solid #647470;border-radius:6px;background:#182627;color:#f4f0df;padding:.44em .7em;font:inherit;text-decoration:none;cursor:pointer;white-space:nowrap}
+  button[aria-pressed=true]{background:#315653}
+  footer{display:flex;justify-content:space-between;gap:18px;border-top:1px solid #344140}
+  footer p{margin:0;max-width:75ch}
+  footer a{align-self:start}
+  @media(max-width:620px){header{align-items:start;flex-direction:column}footer{padding:14px 18px;display:block}footer a{display:inline-block;margin-top:8px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"../../vendor/three/three.module.js","three/addons/":"../../vendor/three/"}}
+</script>
+</head>
+<body>
+<header><div><h1>Собор пустоты</h1><p id="size">Скульптура Arbor</p></div>
+<nav aria-label="Управление 3D-моделью">
+<button id="fit">Вписать</button>
+<button id="turn" aria-pressed="false">Автоповорот</button>
+<a href="../../output/generative-gallery/open-cathedral/model.stl" download="arbor-sobor-pustoty.stl">Скачать STL</a>
+</nav></header>
+<main id="stage"><p id="status" role="status">Сборка 3D-просмотра…</p></main>
+<footer><p>Три дерева поднимают переплетённый венец. Машинно отобранные диагонали связывают нижнюю дугу, а градиентная решётка обрамляет сквозное окно.</p><a href="README.md">Описание сборки</a></footer>
+<script type="module" src="studio.mjs"></script>
+</body>
+</html>
