@@ -551,12 +551,109 @@ def sculpture_arch(folder, voxel):
     }
 
 
+def graded_lattice(folder, voxel):
+    """An open lattice with continuously changing pitch and strut radius."""
+    stations = np.array([0, .21, .385, .53, .65, .75, .835, .91, .965, 1])
+    sides = 6
+    step = 2*np.pi/sides
+
+    def point(t, angle):
+        r = 18+12*np.sin(np.pi*t)**2-3*t
+        angle = angle+1.28*t
+        return np.column_stack((r*np.cos(angle)+11*t*t, 2.6+78*t,
+                                (.70+.12*t)*r*np.sin(angle)))
+
+    members = []
+    for i, (lo, hi) in enumerate(zip(stations[:-1], stations[1:])):
+        u = np.linspace(0, 1, 18)
+        t = lo+(hi-lo)*u
+        for angle in step*(np.arange(sides)+.5*(i % 2)):
+            for direction in (-1, 1):
+                axis = point(t, angle+direction*.5*step*u)
+                members.append(path(axis, 2.05-.92*t+.15*np.cos(np.pi*u)**4))
+    a = np.linspace(0, 2*np.pi, 100)
+    members.append(path(point(np.zeros_like(a), a), 2.45))
+    return members, [], {'stations': len(stations), 'struts': len(members)-1, 'branchBlendMm': .8, 'floorY': 0.}
+
+
+def inverse_truss(folder, voxel):
+    """Train a small surrogate on exact spring solves, then verify its shortlist."""
+    rng = np.random.default_rng(2207)
+    sides, layers = 5, 5
+    points = []
+    for k in range(layers):
+        a = 2*np.pi*np.arange(sides)/sides+.42*k
+        r = (17, 23, 14, 20, 16)[k]
+        points.extend(np.column_stack((r*np.cos(a)+3*k, np.full(sides, 2.5+17*k), .85*r*np.sin(a))))
+    points = np.asarray(points)
+    rings = [(k*sides+i, k*sides+(i+1)%sides) for k in range(layers) for i in range(sides)]
+    fixed = [(k*sides+i, (k+1)*sides+i) for k in range(layers-1) for i in range(sides)]
+    options = [(k*sides+i, (k+1)*sides+(i+j)%sides)
+               for k in range(layers-1) for i in range(sides) for j in (-1, 1)]
+    edges = np.asarray(rings+fixed+options)
+    delta = points[edges[:, 1]]-points[edges[:, 0]]
+    lengths = np.linalg.norm(delta, axis=1)
+    dofs = np.zeros((len(edges), len(points), 3))
+    dofs[np.arange(len(edges)), edges[:, 0]] = delta/lengths[:, None]
+    dofs[np.arange(len(edges)), edges[:, 1]] = -delta/lengths[:, None]
+    dofs = dofs[:, sides:].reshape(len(edges), -1)
+    permanent = len(rings)+len(fixed)
+    radii = np.where(np.arange(len(edges)) < permanent, 1.72, 1.34)
+    stiffness = np.einsum('ei,ej,e->eij', dofs, dofs, np.pi*radii**2/lengths)
+    n = stiffness.shape[1]
+    base = stiffness[:permanent].sum(axis=0)+np.eye(n)*.0001
+    loads = np.zeros((n, 2))
+    loads[-3*sides+1::3, 0] = -1/sides
+    loads[-3*sides::3, 1] = 1/sides
+
+    def evaluate(masks):
+        system = base+np.einsum('be,eij->bij', masks, stiffness[permanent:], optimize=True)
+        displacements = np.linalg.solve(system, np.broadcast_to(loads, (len(masks), n, 2)))
+        return np.log(np.einsum('ij,bij->bj', loads, displacements))
+
+    def propose(count, probability):
+        return (rng.random((count, len(options))) < probability).astype(float)
+
+    train = propose(640, rng.uniform(.24, .78, (640, 1)))
+    values = evaluate(train)
+    # Fixed nonlinear features, fitted output weights, with a held-out test set.
+    basis = rng.normal(0, .24, (len(options), 84))
+    offset = rng.uniform(-.7, .7, 84)
+
+    def features(masks):
+        return np.column_stack((np.ones(len(masks)), masks, np.tanh(masks@basis+offset)))
+
+    train_f = features(train[:560])
+    weights = np.linalg.solve(train_f.T@train_f+np.eye(train_f.shape[1])*.18,
+                              train_f.T@values[:560])
+    validation_mae = np.abs(features(train[560:])@weights-values[560:]).mean()
+    target = np.quantile(values[:560], .32, axis=0)
+
+    def objective(metrics, masks):
+        return np.sum((metrics-target)**2, axis=1)+.006*masks.sum(axis=1)
+
+    pool = propose(2100, rng.uniform(.36, .67, (2100, 1)))
+    shortlist = pool[np.argsort(objective(features(pool)@weights, pool))[:40]]
+    exact = evaluate(shortlist)
+    best = np.argmin(objective(exact, shortlist))
+    chosen = shortlist[best].astype(bool)
+    selected = np.r_[np.ones(permanent, dtype=bool), chosen]
+    members = [path(points[edge], radius) for edge, radius in zip(edges[selected], radii[selected])]
+    return members, [], {'candidates': len(pool), 'rechecked': len(shortlist), 'struts': len(members),
+                         'validationLogMae': round(float(validation_mae), 3),
+                         'targetComplianceRelative': np.exp(target).tolist(),
+                         'actualComplianceRelative': np.exp(exact[best]).tolist(),
+                         'branchBlendMm': .82, 'floorY': 0.}
+
+
 BUILDERS = {
     'bridge': (bridge, .43),
     'bridge-organic': (bridge_organic, .43),
     'bridge-branched': (partial(bridge_organic, forks_per_bay=2), .39),
     'bridge-print': (partial(bridge_organic, forks_per_bay=2, for_print=True), .39),
     'lattice': (diamond_frame, .38),
+    'graded-lattice': (graded_lattice, .52),
+    'inverse-truss': (inverse_truss, .54),
     'sculpture-double-frame': (sculpture_double, .49),
     'sculpture-arch-frame': (sculpture_arch, .48),
 }
@@ -575,8 +672,10 @@ def main():
         folder.mkdir(parents=True, exist_ok=True)
         builder, voxel = BUILDERS[name]
         paths, fields, report = builder(folder, voxel)
+        smoothing = .75 if name in ('graded-lattice', 'inverse-truss') else .85
         design = {'paths': paths, 'fields': fields, 'metrics': report,
-                  'mesh': {'voxel': voxel, 'smooth': .85, 'branchBlend': report.get('branchBlendMm', 0), 'maxCells': 12_000_000}}
+                  'mesh': {'voxel': voxel, 'smooth': smoothing,
+                           'branchBlend': report.get('branchBlendMm', 0), 'maxCells': 12_000_000}}
         if 'floorY' in report or name == 'bridge-print':
             design['printProfile'] = {'layerMm': .2, 'angleFromVerticalDeg': 45, 'minimumWidthMm': .8}
             if 'floorY' in report:

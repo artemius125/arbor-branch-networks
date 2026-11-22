@@ -2,6 +2,20 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/controls';
 
 const samples = {
+  'graded-lattice': {
+    model: 'graded-lattice',
+    tab: 'Градиентная решётка', title: 'Градиентная крона',
+    summary: 'Крупные ячейки у основания переходят в мелкие у вершины. Шаг сечений и диаметр рёбер меняются вдоль формы.',
+    color: 0x435d8c, view: [.52, .46, 2.1], framing: .44,
+    metrics: d => 'Сечений ' + d.stations + ' · диагоналей ' + d.struts,
+  },
+  'inverse-truss': {
+    model: 'inverse-truss',
+    tab: 'ИИ и графы', title: 'Ферма обратного дизайна',
+    summary: 'Обученная модель отбирает связи по отклику на две нагрузки. Лучшие кандидаты перепроверяются стержневым расчётом.',
+    color: 0x65517e, view: [1.15, .56, 2.1], framing: .42,
+    metrics: d => 'Кандидатов ' + number(d.candidates) + ' · перепроверено ' + d.rechecked + ' · стержней ' + d.struts,
+  },
   'sculpture-double': {
     tab: 'Встречные ленты', title: 'Встречные ленты', model: 'sculpture-double-frame',
     summary: 'Винтовые рёбра соединяют кольца. Между ними открыта пространственная решётка из ромбов.',
@@ -230,7 +244,7 @@ async function openModel(id, requestedVersion = 'revised') {
 }
 const params = new URLSearchParams(location.search);
 const family = params.get('model')?.replace(/-(organic|frame)$/, '');
-const initialModel = Object.hasOwn(samples, family) ? family : 'sculpture-double';
+const initialModel = Object.hasOwn(samples, family) ? family : 'graded-lattice';
 const initialVersion = params.get('version');
 openModel(initialModel, initialModel === 'bridge' && Object.hasOwn(bridgeVariants, initialVersion)
   ? initialVersion : 'revised');
